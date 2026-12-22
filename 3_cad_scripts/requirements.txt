@@ -1,0 +1,9 @@
+manifold3d
+trimesh
+shapely
+fonttools
+Pillow
+scikit-image
+scipy
+numpy
+matplotlib

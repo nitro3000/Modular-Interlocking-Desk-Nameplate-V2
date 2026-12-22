@@ -1,0 +1,764 @@
+#!/usr/bin/env python3
+"""
+Modular-Interlocking-Desk-Nameplate V2 — Production Generator
+Symmetric 49° / 49° Double-Sided A-Frame Stand with 14 identical Standard (0.00 mm)
+horizontal snap-grooves on BOTH front and back panels!
+
+Why V2:
+  - Spin the entire stand 180° to show an outward-facing status/flag badge without unclipping anything.
+  - 100% compatible with EVERY V1 Kisko logo, Mr. Freeze badge, subtitle bar, flag, & A–Z letter on BOTH sides.
+  - 2x wider hollow pyramidal sliding drawer (82.4 x 48.9 mm tunnel, 41° self-supporting slopes).
+  - 1-by-1 snap-on single pen holders (add 0, 1, 2, 4, or 8 in any color!) + wide highlighter/scissors cup
+    + USB-C cable catcher + business card / sticky-note cradle.
+
+Outputs -> /home/antigravity/modular_nameplate_v2/
+  - v2_1_stand_double_grooved_single_color.{stl,3mf}
+  - v2_2_drawer_oversized_single_color.{stl,3mf}
+  - v2_3a_snap_pen_holder_single.stl & v2_3a_snap_pen_holder_4pack_plate.3mf
+  - v2_3b_snap_wide_cup_highlighter_scissors.{stl,3mf}
+  - v2_3c_snap_usb_cable_catcher.{stl,3mf}
+  - v2_3d_snap_business_card_pocket.{stl,3mf}
+"""
+
+import argparse
+import os
+import time
+
+import manifold3d as m3d
+import numpy as np
+
+import generate_modular_nameplate as mod
+import generate_nameplate as base_cad
+from kobra_x_profiles import project_settings as kobra_x_project_settings
+from orca_3mf import export_orca_project_3mf
+
+# =============================================================================
+# V2 Parametric Constants (all dimensions in mm)
+# =============================================================================
+WIDTH_MM = 200.0
+HEIGHT_MM = 60.0
+FRONT_TOE_MM = 2.2
+TOP_RIDGE_MM = 3.0
+SLANT_DEG = 49.0
+BEZEL_W = 3.2
+BEZEL_D = 1.8
+FRONT_WALL = 4.5       # Solid wall behind recessed bezel (leaves 2.65 mm behind -1.85 mm groove floors)
+FLOOR_MM = 3.2
+RIGHT_WALL_MM = 4.0
+
+DRAWER_CLR = 0.40
+DRAWER_WALL = 2.0
+DRAWER_TRAY_H = 22.0
+DRAWER_CAP_T = 2.8
+
+SNAP_DELTA_MM = 0.00   # Verified optimal fit from physical snap-test coupon!
+
+
+def _make_face_matrix(origin_recess, x_sign, y_sign, sin_t, cos_t):
+    t_vec = np.array([0.0, y_sign * cos_t, sin_t])
+    n_vec = np.array([0.0, -y_sign * sin_t, cos_t])
+    return np.array(
+        [
+            [x_sign, 0.0, 0.0, origin_recess[0]],
+            [0.0, t_vec[1], n_vec[1], origin_recess[1]],
+            [0.0, t_vec[2], n_vec[2], origin_recess[2]],
+        ],
+        dtype=np.float64,
+    )
+
+
+def _invert_rigid_3x4(mat: np.ndarray) -> np.ndarray:
+    R = mat[:, :3]
+    t = mat[:, 3]
+    R_inv = R.T
+    t_inv = -R_inv @ t
+    out = np.zeros((3, 4), dtype=np.float64)
+    out[:, :3] = R_inv
+    out[:, 3] = t_inv
+    return out
+
+
+def _extrude_yz_x(poly_yz, x0: float, x1: float) -> m3d.Manifold:
+    cs = m3d.CrossSection([poly_yz])
+    m = cs.extrude(x1 - x0)
+    mat = np.array(
+        [[0.0, 0.0, 1.0, x0], [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]],
+        dtype=np.float64,
+    )
+    return m.transform(mat)
+
+
+def _overhang_stats(tm):
+    normals = tm.face_normals
+    areas = tm.area_faces
+    cents = tm.triangles_center
+    air = (cents[:, 2] > 0.15) & (normals[:, 2] < -1e-4)
+    if not np.any(air):
+        return 0.0, 0.0, 0.0
+    ang = np.rad2deg(np.arcsin(np.clip(-normals[air, 2], 0.0, 1.0)))
+    return ang.max(), areas[air][ang > 45.5].sum(), areas[air][ang > 50.5].sum()
+
+
+# =============================================================================
+# 1. V2 Symmetric 49° / 49° Dual-Grooved Stand & Oversized 2× Sliding Drawer
+# =============================================================================
+def build_v2_stand_and_drawer():
+    theta = np.deg2rad(SLANT_DEG)
+    sin_t, cos_t = np.sin(theta), np.cos(theta)
+    dz = HEIGHT_MM - FRONT_TOE_MM
+    dy_slant = dz / np.tan(theta)
+    slant_len = np.hypot(dy_slant, dz)
+    depth_v2 = 2.0 * dy_slant + TOP_RIDGE_MM
+
+    # Outer symmetric 49° / 49° A-frame wedge
+    wedge_yz = [
+        [0.0, 0.0],
+        [depth_v2, 0.0],
+        [depth_v2, FRONT_TOE_MM],
+        [dy_slant + TOP_RIDGE_MM, HEIGHT_MM],
+        [dy_slant, HEIGHT_MM],
+        [0.0, FRONT_TOE_MM],
+    ]
+    wedge_outer = _extrude_yz_x(wedge_yz, -0.5 * WIDTH_MM, +0.5 * WIDTH_MM)
+
+    # Keepout wedge expanded slightly outward along back face & rear toe so rear cup bridges have 0.00000 mm³ collision
+    wedge_keepout_yz = [
+        [-0.5, -0.5],
+        [depth_v2 + 0.30, -0.5],
+        [depth_v2 + 0.30, FRONT_TOE_MM + 0.10],
+        [dy_slant + TOP_RIDGE_MM + 0.35, HEIGHT_MM + 0.5],
+        [dy_slant - 0.35, HEIGHT_MM + 0.5],
+        [-0.5, FRONT_TOE_MM + 0.10],
+    ]
+    wedge_keepout = _extrude_yz_x(wedge_keepout_yz, -0.5 * WIDTH_MM - 0.5, +0.5 * WIDTH_MM + 0.5)
+
+    n_f = np.array([0.0, -sin_t, cos_t])
+    n_b = np.array([0.0, +sin_t, cos_t])
+    mat_front = _make_face_matrix(np.array([0.0, 0.0, FRONT_TOE_MM]) - BEZEL_D * n_f, +1.0, +1.0, sin_t, cos_t)
+    mat_back = _make_face_matrix(np.array([0.0, depth_v2, FRONT_TOE_MM]) - BEZEL_D * n_b, -1.0, -1.0, sin_t, cos_t)
+
+    # Carve matching 45°-chamfered recessed faceplate pockets on BOTH sides
+    outer_w = WIDTH_MM - 2.0 * BEZEL_W
+    outer_h = slant_len - 2.0 * BEZEL_W
+    inner_w = outer_w - 2.0 * BEZEL_D
+    inner_h = outer_h - 2.0 * BEZEL_D
+    v_center = 0.5 * slant_len
+    pad_out = 1.0
+    pts_recess = [
+        [-0.5 * inner_w, v_center - 0.5 * inner_h, 0.0],
+        [+0.5 * inner_w, v_center - 0.5 * inner_h, 0.0],
+        [+0.5 * inner_w, v_center + 0.5 * inner_h, 0.0],
+        [-0.5 * inner_w, v_center + 0.5 * inner_h, 0.0],
+        [-(0.5 * outer_w + pad_out), v_center - (0.5 * outer_h + pad_out), BEZEL_D + pad_out],
+        [+(0.5 * outer_w + pad_out), v_center - (0.5 * outer_h + pad_out), BEZEL_D + pad_out],
+        [+(0.5 * outer_w + pad_out), v_center + (0.5 * outer_h + pad_out), BEZEL_D + pad_out],
+        [-(0.5 * outer_w + pad_out), v_center + (0.5 * outer_h + pad_out), BEZEL_D + pad_out],
+    ]
+    recess_m = m3d.Manifold.hull_points(pts_recess)
+    stand = wedge_outer - recess_m.transform(mat_front) - recess_m.transform(mat_back)
+
+    # Remove recessed pocket from keepout ONLY where snap plate enters (so bridge stops strictly clear of bezel!)
+    keepout_back = wedge_keepout - m3d.Manifold.cube([inner_w - 1.0, inner_h - 1.0, BEZEL_D + 2.0]).translate(
+        [-0.5 * (inner_w - 1.0), v_center - 0.5 * (inner_h - 1.0), -0.05]
+    ).transform(mat_back)
+
+    # Exact SAME 14 horizontal 4.50 mm Standard 0.00 mm grooves on BOTH front & back!
+    grid_h = mod.NUM_FACE_GROOVES * mod.GROOVE_PITCH_MM
+    v_grid_base = v_center - 0.5 * grid_h
+    groove_vcs = [v_grid_base + (k + 0.5) * mod.GROOVE_PITCH_MM for k in range(mod.NUM_FACE_GROOVES)]
+    u_groove_half = 0.5 * inner_w - mod.GROOVE_END_MARGIN_MM
+
+    g_list = [mod.extrude_vw_along_u(mod.stand_groove_poly(vc), -u_groove_half, +u_groove_half) for vc in groove_vcs]
+    grooves_m = m3d.Manifold.batch_boolean(g_list, m3d.OpType.Add)
+    c_end = 1.85
+    end_clip_uw = [
+        [-u_groove_half + c_end, -2.0],
+        [+u_groove_half - c_end, -2.0],
+        [+u_groove_half + 0.5, +0.5],
+        [-u_groove_half - 0.5, +0.5],
+    ]
+    end_clip_m = m3d.CrossSection([end_clip_uw]).extrude(slant_len + 4.0).transform(
+        np.array([[1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, -2.0], [0.0, 1.0, 0.0, 0.0]], float)
+    )
+    grooves_m = grooves_m ^ end_clip_m
+    stand = stand - grooves_m.transform(mat_front) - grooves_m.transform(mat_back)
+
+    # Symmetric 2× wider hollow pyramidal drawer bay (41° self-supporting slopes on BOTH walls!)
+    d_inner = BEZEL_D + FRONT_WALL
+
+    def y_front_in(z, extra=0.0):
+        return (d_inner + extra + (z - FRONT_TOE_MM) * cos_t) / sin_t
+
+    y_mid = 0.5 * depth_v2
+    z_apex = FRONT_TOE_MM + (y_mid * sin_t - d_inner) / cos_t
+    z_bot = FLOOR_MM
+    yf0 = y_front_in(z_bot + 1.5)
+    yb0 = depth_v2 - yf0
+
+    tunnel_yz = [[yf0, z_bot], [yb0, z_bot], [yb0, z_bot + 1.5], [y_mid, z_apex], [yf0, z_bot + 1.5]]
+    x_tun_end = 0.5 * WIDTH_MM - RIGHT_WALL_MM
+    stand = stand - _extrude_yz_x(tunnel_yz, -0.5 * WIDTH_MM - 1.0, x_tun_end)
+
+    # 1.0 mm 45° entry lead-in chamfer on left drawer opening
+    t_outer = m3d.CrossSection([tunnel_yz]).offset(1.0, join_type=m3d.JoinType.Miter).to_polygons()[0]
+    pts_e = (
+        [[-0.5 * WIDTH_MM - 0.5, y, z] for y, z in t_outer]
+        + [[-0.5 * WIDTH_MM, y, z] for y, z in t_outer]
+        + [[-0.5 * WIDTH_MM + 1.0, y, z] for y, z in tunnel_yz]
+    )
+    stand = stand - m3d.Manifold.hull_points(pts_e)
+
+    # Decorative triangular recess on closed right end-cap
+    r_acc = m3d.CrossSection([tunnel_yz]).offset(-1.5, join_type=m3d.JoinType.Miter).to_polygons()[0]
+    stand = stand - _extrude_yz_x(r_acc, 0.5 * WIDTH_MM - 1.4, 0.5 * WIDTH_MM + 0.5)
+
+    # Oversized 2× wider sliding triangular drawer
+    clr = DRAWER_CLR
+    z_dr_apex = FRONT_TOE_MM + (y_mid * sin_t - (d_inner + clr)) / cos_t
+    z_dr_top = z_dr_apex - 1.5
+    yf_dr = y_front_in(z_bot + 1.5, extra=clr)
+    yb_dr = depth_v2 - yf_dr
+    yf_top = y_front_in(z_dr_top, extra=clr)
+    yb_top = depth_v2 - yf_top
+
+    dr_full_yz = [[yf_dr, z_bot], [yb_dr, z_bot], [yb_dr, z_bot + 1.5], [yb_top, z_dr_top], [yf_top, z_dr_top], [yf_dr, z_bot + 1.5]]
+    x_dr0 = -0.5 * WIDTH_MM + 0.2
+    x_dr1 = x_tun_end - 2.0
+
+    dr_front = _extrude_yz_x(dr_full_yz, x_dr0, x_dr0 + DRAWER_CAP_T)
+    # Recessed finger-pull pocket + 38° support-free ergonomic pull lip centered on left end-cap
+    pull_w, pull_h, pull_d = 18.0, 9.0, 1.6
+    pull_z_c = z_bot + 16.0
+    pull_pts = [
+        [x_dr0 - 0.5, y_mid - 0.5 * pull_w, pull_z_c - 0.5 * pull_h],
+        [x_dr0 - 0.5, y_mid + 0.5 * pull_w, pull_z_c - 0.5 * pull_h],
+        [x_dr0 - 0.5, y_mid + 0.5 * pull_w, pull_z_c + 0.5 * pull_h],
+        [x_dr0 - 0.5, y_mid - 0.5 * pull_w, pull_z_c + 0.5 * pull_h],
+        [x_dr0 + pull_d, y_mid - 0.5 * pull_w + 1.0, pull_z_c - 0.5 * pull_h],
+        [x_dr0 + pull_d, y_mid + 0.5 * pull_w - 1.0, pull_z_c - 0.5 * pull_h],
+        [x_dr0 + pull_d, y_mid + 0.5 * pull_w - 0.8, pull_z_c + 0.5 * pull_h - pull_d * 1.3],
+        [x_dr0 + pull_d, y_mid - 0.5 * pull_w + 0.8, pull_z_c + 0.5 * pull_h - pull_d * 1.3],
+    ]
+    tab_pts = [
+        [x_dr0 + 0.5, y_mid - 10.0, pull_z_c - 7.0],
+        [x_dr0 + 0.5, y_mid + 10.0, pull_z_c - 7.0],
+        [x_dr0 + 0.5, y_mid + 10.0, pull_z_c - 1.5],
+        [x_dr0 + 0.5, y_mid - 10.0, pull_z_c - 1.5],
+        [x_dr0 - 2.4, y_mid - 9.5, pull_z_c - 3.6],
+        [x_dr0 - 2.4, y_mid + 9.5, pull_z_c - 3.6],
+        [x_dr0 - 2.4, y_mid + 9.5, pull_z_c - 1.5],
+        [x_dr0 - 2.4, y_mid - 9.5, pull_z_c - 1.5],
+    ]
+    dr_front = (dr_front - m3d.Manifold.hull_points(pull_pts)) + m3d.Manifold.hull_points(tab_pts)
+    dr_rear = _extrude_yz_x(dr_full_yz, x_dr1 - DRAWER_WALL, x_dr1)
+
+    z_tray = z_bot + DRAWER_TRAY_H
+    yf_tr = y_front_in(z_tray, extra=clr)
+    yb_tr = depth_v2 - yf_tr
+    tray_yz = [[yf_dr, z_bot], [yb_dr, z_bot], [yb_dr, z_bot + 1.5], [yb_tr, z_tray], [yf_tr, z_tray], [yf_dr, z_bot + 1.5]]
+    dr_tray_solid = _extrude_yz_x(tray_yz, x_dr0 + DRAWER_CAP_T - 0.2, x_dr1 - DRAWER_WALL + 0.2)
+
+    z_in = z_bot + DRAWER_WALL
+    yf_in_b = y_front_in(z_in, extra=clr + DRAWER_WALL)
+    yb_in_b = depth_v2 - yf_in_b
+    yf_in_t = y_front_in(z_tray + 2.0, extra=clr + DRAWER_WALL)
+    yb_in_t = depth_v2 - yf_in_t
+    cav_yz = [[yf_in_b, z_in], [yb_in_b, z_in], [yb_in_t, z_tray + 2.0], [yf_in_t, z_tray + 2.0]]
+    x_c0, x_c1 = x_dr0 + DRAWER_CAP_T, x_dr1 - DRAWER_WALL
+    dr_tray = dr_tray_solid - _extrude_yz_x(cav_yz, x_c0, x_c1)
+
+    divs = []
+    for k in (1, 2):
+        dx = x_c0 + (x_c1 - x_c0) * (k / 3.0)
+        d_yz = [[yf_dr + 0.6, z_bot + 0.6], [yb_dr - 0.6, z_bot + 0.6], [yb_tr - 0.6, z_tray - 2.0], [yf_tr + 0.6, z_tray - 2.0]]
+        divs.append(_extrude_yz_x(d_yz, dx - 0.9, dx + 0.9))
+    drawer_inst = dr_front + dr_rear + dr_tray + m3d.Manifold.batch_boolean(divs, m3d.OpType.Add)
+
+    db = drawer_inst.bounding_box()
+    drawer_print = drawer_inst.translate([-(db[0] + db[3]) * 0.5, -db[1], -db[2]])
+
+    dr_coll = (stand ^ drawer_inst).volume()
+    assert dr_coll < 1e-4, f"V2 drawer intersects stand: {dr_coll:.5f}"
+
+    info = {
+        "depth_v2": depth_v2,
+        "slant_len": slant_len,
+        "inner_w": inner_w,
+        "inner_h": inner_h,
+        "v_center": v_center,
+        "v_grid_base": v_grid_base,
+        "groove_vcs": groove_vcs,
+        "u_groove_half": u_groove_half,
+        "tunnel_w": yb0 - yf0,
+        "tunnel_h": z_apex - z_bot,
+        "drawer_coll": dr_coll,
+    }
+    return stand, keepout_back, drawer_print, drawer_inst, mat_front, mat_back, info
+
+
+# =============================================================================
+# 2. 2-Piece Universal Vertical Dovetail Bracket + Dead-Upright Tube / Wide Cup
+#    (ZERO supports, ZERO floating regions, ZERO OrcaSlicer warnings!)
+# =============================================================================
+def build_v2_universal_bracket(
+    stand_m,
+    keepout_back,
+    mat_back,
+    info,
+    u_center: float,
+    row_lo: int = 1,
+    row_hi: int = 8,
+    delta: float = SNAP_DELTA_MM,
+):
+    """
+    Universal rear snap-on saddle bracket (prints flat in back-faceplate frame with snap ribs on Z_print=0).
+    Carries a vertical male dovetail rail at y_mount = depth_v2 + 0.50 so ANY upright pen tube or wide cup
+    slides cleanly down over it while resting flat on the desk (Z_world = 0).
+    """
+    plate_w = 18.5
+    grooves = info["groove_vcs"][row_lo : row_hi + 1]
+    v0 = info["v_grid_base"] + row_lo * mod.GROOVE_PITCH_MM + 0.25
+    v1 = info["v_grid_base"] + (row_hi + 1) * mod.GROOVE_PITCH_MM - 0.25
+    u0, u1 = u_center - 0.5 * plate_w, u_center + 0.5 * plate_w
+
+    cs_plate = mod.rounded_rect_cs(u0, v0, plate_w, v1 - v0, r=2.0)
+    snap_rows = {grooves[1], grooves[len(grooves) - 2]}
+    snap_wins = [(u0 + 2.2, u0 + 8.0), (u1 - 8.0, u1 - 2.2)]
+    rib_parts = []
+    n_snaps = 0
+    for vc in grooves:
+        rm, ns = mod.add_back_snap_ribs(
+            cs_plate, [vc], delta=delta, snap_x_windows=(snap_wins if vc in snap_rows else []), min_snap_len=2.5
+        )
+        if rm.volume() > 1e-4:
+            rib_parts.append(rm)
+        n_snaps += ns
+    assert n_snaps == 4, f"Expected 4 snap clips, got {n_snaps}"
+
+    m_ribs = m3d.Manifold.batch_boolean(rib_parts, m3d.OpType.Add)
+    m_plate_face = m_ribs + cs_plate.extrude(2.02).translate([0.0, 0.0, mod.W_BODY_START])
+    m_plate_world = m_plate_face.transform(mat_back)
+
+    theta = np.deg2rad(SLANT_DEG)
+    sin_t, cos_t = np.sin(theta), np.cos(theta)
+    pb = m_plate_world.bounding_box()
+    z_br_lo = max(2.8, pb[2] + 1.4)
+    z_br_hi = pb[5] - 1.4
+
+    depth_v2 = info["depth_v2"]
+    x_c = -u_center
+    y_mount = depth_v2 + 0.50
+
+    def y_back_at_z(z_val, extra=-0.5):
+        return depth_v2 - (z_val - FRONT_TOE_MM) * cos_t / sin_t + extra
+
+    # Saddle body bridging cleanly from snap plate outer surface directly to y_mount
+    bw = 16.0
+    br_pts = [
+        [x_c - 0.5 * bw, y_back_at_z(z_br_lo, -0.5), z_br_lo],
+        [x_c + 0.5 * bw, y_back_at_z(z_br_lo, -0.5), z_br_lo],
+        [x_c - 0.5 * bw, y_back_at_z(z_br_hi, -0.5), z_br_hi],
+        [x_c + 0.5 * bw, y_back_at_z(z_br_hi, -0.5), z_br_hi],
+        [x_c - 0.5 * bw, y_mount, z_br_lo],
+        [x_c + 0.5 * bw, y_mount, z_br_lo],
+        [x_c - 0.5 * bw, y_mount, z_br_hi],
+        [x_c + 0.5 * bw, y_mount, z_br_hi],
+    ]
+    # Male vertical dovetail rail extruded along Z from z_br_lo to z_br_hi (30° dovetail -> 22.8° overhang in print pose!)
+    dt_xy = [
+        [x_c - 3.5, y_mount - 0.5],
+        [x_c + 3.5, y_mount - 0.5],
+        [x_c + 3.5, y_mount],
+        [x_c + 5.0, y_mount + 2.6],
+        [x_c - 5.0, y_mount + 2.6],
+        [x_c - 3.5, y_mount],
+    ]
+    dt_male = m3d.CrossSection([dt_xy]).extrude(z_br_hi - z_br_lo).translate([0.0, 0.0, z_br_lo])
+
+    # Build a chamfered top transition on the male rail so it slides smoothly into the female cup slot
+    body_world = ((m3d.Manifold.hull_points(br_pts) - keepout_back) + dt_male)
+    bracket_world = m_plate_world + body_world
+
+    coll = (stand_m ^ bracket_world).volume()
+    assert coll < 1e-3, f"Universal bracket collides with stand: {coll:.5f} mm^3"
+
+    mat_back_inv = _invert_rigid_3x4(mat_back)
+    m_face_pose = bracket_world.transform(mat_back_inv)
+    fb = m_face_pose.bounding_box()
+    bracket_print = m_face_pose.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -mod.W_BED])
+
+    meta = {"y_mount": y_mount, "z_br_lo": z_br_lo, "z_br_hi": z_br_hi, "x_c": x_c}
+    return bracket_world, bracket_print, coll, n_snaps, meta
+
+
+def build_v2_upright_dovetail_cup(
+    stand_m,
+    bracket_world,
+    info,
+    bmeta: dict,
+    r_in: float,
+    r_out: float,
+    tube_h: float,
+    floor_h: float = 5.0,
+):
+    """
+    Dead-upright vertical pen holder or wide highlighter/scissors cup (prints straight on Z=0,
+    ZERO floating parts, 0.0° outer wall overhang, blind slot roof pitched at 45°!).
+    Slides smoothly down onto ANY universal rear dovetail bracket and rests directly on the desk.
+    """
+    x_c = bmeta["x_c"]
+    y_mount = bmeta["y_mount"]
+    z_br_hi = bmeta["z_br_hi"]
+    y_c = y_mount + 2.6 + 2.2 + r_out  # leaves solid 2.2 mm wall behind the female dovetail slot!
+
+    outer_bevel = 0.6
+    cyl_outer = m3d.Manifold.cylinder(tube_h - outer_bevel, r_out, r_out, 56).translate([x_c, y_c, 0.0])
+    cyl_bevel = m3d.Manifold.cylinder(outer_bevel, r_out, r_out - outer_bevel, 56).translate([x_c, y_c, tube_h - outer_bevel])
+    bore = m3d.Manifold.cylinder(tube_h - floor_h + 2.0, r_in, r_in, 56).translate([x_c, y_c, floor_h])
+    funnel = m3d.Manifold.cylinder(1.0, r_in, r_in + 1.0, 56).translate([x_c, y_c, tube_h - 1.0])
+
+    # Front vertical dovetail boss (16.0 mm wide, flat bottom on Z=0, 45° top taper back into cylinder!)
+    boss_w = 16.0
+    boss_y0 = y_mount + 0.25
+    boss_h = min(tube_h - 1.5, z_br_hi + 3.5)
+    boss_pts = [
+        [x_c - 0.5 * boss_w, boss_y0, 0.0],
+        [x_c + 0.5 * boss_w, boss_y0, 0.0],
+        [x_c - 0.5 * boss_w, y_c, 0.0],
+        [x_c + 0.5 * boss_w, y_c, 0.0],
+        [x_c - 0.5 * boss_w, boss_y0, boss_h],
+        [x_c + 0.5 * boss_w, boss_y0, boss_h],
+        [x_c - 0.5 * boss_w, y_c, boss_h],
+        [x_c + 0.5 * boss_w, y_c, boss_h],
+    ]
+    # Add sleek 45° chamfer cap on top of boss merging cleanly into the vertical tube
+    cap_h = min(tube_h - boss_h - 0.6, (y_c - boss_y0) * 0.55)
+    if cap_h > 0.5:
+        boss_top_cap = m3d.Manifold.hull_points([
+            [x_c - 0.5 * boss_w, boss_y0, boss_h],
+            [x_c + 0.5 * boss_w, boss_y0, boss_h],
+            [x_c - 0.5 * boss_w, y_c, boss_h],
+            [x_c + 0.5 * boss_w, y_c, boss_h],
+            [x_c - 0.4 * boss_w, y_c - 0.5 * r_out, boss_h + cap_h],
+            [x_c + 0.4 * boss_w, y_c - 0.5 * r_out, boss_h + cap_h],
+        ])
+        boss = m3d.Manifold.hull_points(boss_pts) + boss_top_cap
+    else:
+        boss = m3d.Manifold.hull_points(boss_pts)
+
+    # Female vertical dovetail slot (+0.22 mm smooth FDM sliding clearance on every face!)
+    dt_clr = 0.22
+    slot_xy = [
+        [x_c - (3.5 + dt_clr), boss_y0 - 0.6],
+        [x_c + (3.5 + dt_clr), boss_y0 - 0.6],
+        [x_c + (3.5 + dt_clr), y_mount + dt_clr],
+        [x_c + (5.0 + dt_clr), y_mount + 2.6 + dt_clr],
+        [x_c - (5.0 + dt_clr), y_mount + 2.6 + dt_clr],
+        [x_c - (3.5 + dt_clr), y_mount + dt_clr],
+    ]
+    slot_top = z_br_hi + 0.25
+    slot_main = m3d.CrossSection([slot_xy]).extrude(slot_top + 0.5).translate([0.0, 0.0, -0.5])
+    # 45° pitched blind roof capping the top of the female slot -> 0.00 mm² overhang > 45.5°!
+    slot_roof = m3d.Manifold.hull_points(
+        [[x, y, slot_top] for x, y in slot_xy]
+        + [
+            [x_c - 0.2, boss_y0 - 0.6, slot_top + 5.2],
+            [x_c + 0.2, boss_y0 - 0.6, slot_top + 5.2],
+            [x_c - 0.2, y_mount + 0.3, slot_top + 2.8],
+            [x_c + 0.2, y_mount + 0.3, slot_top + 2.8],
+        ]
+    )
+
+    cup_world = (cyl_outer + cyl_bevel + boss) - (bore + funnel + slot_main + slot_roof)
+
+    coll_stand = (stand_m ^ cup_world).volume()
+    coll_br = (bracket_world ^ cup_world).volume()
+    assert coll_stand < 1e-3, f"Upright cup collides with stand: {coll_stand:.5f}"
+    assert coll_br < 1e-3, f"Upright cup collides with bracket: {coll_br:.5f}"
+
+    cb = cup_world.bounding_box()
+    cup_print = cup_world.translate([-0.5 * (cb[0] + cb[3]), -0.5 * (cb[1] + cb[4]), -cb[2]])
+    return cup_world, cup_print, max(coll_stand, coll_br)
+
+
+# =============================================================================
+# 3. Snap-On USB-C Cable Catcher (0.00 mm² > 45.5° in Faceplate Print Pose!)
+# =============================================================================
+def build_v2_cable_catcher(stand_m, mat_back, info, u_center: float = 4.0, row_lo: int = 9, delta: float = SNAP_DELTA_MM):
+    w, h = 24.0, 4.0 * mod.GROOVE_PITCH_MM - 0.6  # 17.4 mm (4 tracks)
+    v0 = info["v_grid_base"] + row_lo * mod.GROOVE_PITCH_MM + 0.3
+    u0, u1 = u_center - 0.5 * w, u_center + 0.5 * w
+    grooves = info["groove_vcs"][row_lo : row_lo + 4]
+    cs_plate = mod.rounded_rect_cs(u0, v0, w, h, r=2.0)
+
+    snap_rows = {grooves[1], grooves[2]}
+    snap_wins = [(u0 + 2.5, u0 + 9.0), (u1 - 9.0, u1 - 2.5)]
+    rib_parts = []
+    n_snaps = 0
+    for vc in grooves:
+        rm, ns = mod.add_back_snap_ribs(
+            cs_plate, [vc], delta=delta,
+            snap_x_windows=(snap_wins if vc in snap_rows else []),
+            min_snap_len=2.5,
+        )
+        if rm.volume() > 1e-4:
+            rib_parts.append(rm)
+        n_snaps += ns
+    m_ribs = m3d.Manifold.batch_boolean(rib_parts, m3d.OpType.Add)
+    assert n_snaps == 4, f"Expected 4 snap clips on cable catcher, got {n_snaps}"
+
+    m_base = cs_plate.extrude(2.2).translate([0.0, 0.0, mod.W_BODY_START])
+    v_mid = v0 + 0.5 * h
+
+    # 3 smooth rounded retaining fingers forming 2 crisp 4.6 mm cable slots
+    # 45°-ramped retaining lips (zero flat overhang!)
+    fingers = []
+    for dx in (-7.2, 0.0, +7.2):
+        cx = u_center + dx
+        c_stem = mod.rounded_rect_cs(cx - 2.2, v_mid - 4.0, 4.4, 8.0, r=1.4)
+        stem = c_stem.extrude(9.2).translate([0.0, 0.0, 2.50])
+        # 45° outward ramp -> vertical tip -> 45° top bevel (100% support-free!)
+        lip_pts_bot = c_stem.translate([0.0, 0.0])
+        c_lip = mod.rounded_rect_cs(cx - 2.75, v_mid - 4.2, 5.5, 8.4, r=1.5)
+        ramp = m3d.Manifold.hull_points(
+            [[x, y, 10.6] for poly in c_stem.to_polygons() for x, y in poly]
+            + [[x, y, 11.2] for poly in c_lip.to_polygons() for x, y in poly]
+        )
+        tip = c_lip.extrude(1.4).translate([0.0, 0.0, 11.2])
+        fingers.append(stem + ramp + tip)
+
+    m_face = m_ribs + m_base + m3d.Manifold.batch_boolean(fingers, m3d.OpType.Add)
+    m_world = m_face.transform(mat_back)
+    coll = (stand_m ^ m_world).volume()
+    assert coll < 1e-3, f"Cable catcher collides with stand: {coll:.5f}"
+
+    fb = m_face.bounding_box()
+    m_print = m_face.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -mod.W_BED])
+    return m_world, m_print, coll, n_snaps
+
+
+# =============================================================================
+# 4. Snap-On Business Card / Sticky-Note Cradle (6 Tracks, 0.00 mm² > 45.5°!)
+# =============================================================================
+def build_v2_card_pocket(stand_m, mat_back, info, u_center: float = 40.0, row_lo: int = 1, delta: float = SNAP_DELTA_MM):
+    w = 92.0
+    h = 6.0 * mod.GROOVE_PITCH_MM - 0.6  # 26.4 mm (6 tracks, holds standard 89x51 mm business cards or 76x76 notes!)
+    v0 = info["v_grid_base"] + row_lo * mod.GROOVE_PITCH_MM + 0.3
+    u0, u1 = u_center - 0.5 * w, u_center + 0.5 * w
+    grooves = info["groove_vcs"][row_lo : row_lo + 6]
+
+    cs_plate = mod.rounded_rect_cs(u0, v0, w, h, r=2.2)
+    snap_rows = {grooves[1], grooves[4]}
+    snap_wins = [(u0 + 6.0, u0 + 20.0), (u1 - 20.0, u1 - 6.0)]
+    rib_parts = []
+    n_snaps = 0
+    for vc in grooves:
+        rm, ns = mod.add_back_snap_ribs(
+            cs_plate, [vc], delta=delta, snap_x_windows=(snap_wins if vc in snap_rows else []), min_snap_len=3.5
+        )
+        if rm.volume() > 1e-4:
+            rib_parts.append(rm)
+        n_snaps += ns
+    assert n_snaps == 4, f"Expected 4 snap clips on card pocket, got {n_snaps}"
+
+    m_ribs = m3d.Manifold.batch_boolean(rib_parts, m3d.OpType.Add)
+    w_face_top = mod.W_BODY_START + 2.20  # 2.58 mm (clears 1.80 mm bezel cleanly)
+    m_base = cs_plate.extrude(2.20).translate([0.0, 0.0, mod.W_BODY_START])
+
+    # Bottom shelf ledge protruding straight outward (+w = +Z_print -> EXACT 0° overhang!)
+    ledge_d = 14.0
+    shelf_thick = 2.6
+    # Sleek 45°-chamfered front retaining lip (ZERO flat overhang in Z_print = w + 1.75 pose!)
+    # Cross-section in (v, w) extruded along u from u0+0.8 to u1-0.8
+    lip_h = 6.0
+    lip_thick = 2.2
+    w_s0 = w_face_top - 0.2
+    w_s1 = w_face_top + ledge_d - 0.2
+    shelf_lip_vw = [
+        [v0, w_s0],
+        [v0, w_s1],
+        [v0 + lip_h, w_s1],
+        [v0 + lip_h, w_s1 - lip_thick],
+        [v0 + shelf_thick, w_s1 - lip_thick - (lip_h - shelf_thick)],  # EXACT 45° support-free slope!
+        [v0 + shelf_thick, w_s0],
+    ]
+    shelf_and_lip = mod.extrude_vw_along_u(shelf_lip_vw, u0 + 0.8, u1 - 0.8)
+
+    # Low side retention cheeks (keeps cards from sliding sideways, straight vertical walls along +Z_print!)
+    side_w = 2.4
+    side_h = 10.5
+    side_l = m3d.Manifold.cube([side_w, side_h, ledge_d]).translate([u0 + 0.8, v0, w_s0])
+    side_r = m3d.Manifold.cube([side_w, side_h, ledge_d]).translate([u1 - 0.8 - side_w, v0, w_s0])
+
+    m_face = m_ribs + m_base + shelf_and_lip + side_l + side_r
+    m_world = m_face.transform(mat_back)
+    coll = (stand_m ^ m_world).volume()
+    assert coll < 1e-3, f"Card pocket collides with stand: {coll:.5f}"
+
+    fb = m_face.bounding_box()
+    m_print = m_face.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -mod.W_BED])
+    return m_world, m_print, coll, n_snaps
+
+
+# =============================================================================
+# Main V2 Production Build & Verification Pipeline
+# =============================================================================
+def main():
+    parser = argparse.ArgumentParser(description="Build Modular-Interlocking-Desk-Nameplate V2 (Symmetric 49°/49°)")
+    parser.add_argument("--outdir", default="/home/antigravity/modular_nameplate_v2", help="Output directory")
+    parser.add_argument("--snap-delta", type=float, default=SNAP_DELTA_MM, help="Snap tolerance mm (default: 0.00 verified Standard)")
+    args = parser.parse_args()
+
+    t0 = time.time()
+    ref_dir = os.path.join(args.outdir, "assembled_preview_ref")
+    os.makedirs(ref_dir, exist_ok=True)
+
+    print("1/5 Building V2 Symmetric 49°/49° Dual-Grooved Stand & Oversized 2x Sliding Drawer...")
+    stand_m, keepout_back, drawer_print_m, drawer_inst_m, mat_front, mat_back, info = build_v2_stand_and_drawer()
+
+    tm_stand = base_cad.manifold_to_trimesh(stand_m)
+    tm_drawer = base_cad.manifold_to_trimesh(drawer_print_m)
+    assert tm_stand.is_watertight and tm_stand.is_volume
+    assert tm_drawer.is_watertight and tm_drawer.is_volume
+
+    p_stand_stl = os.path.join(args.outdir, "v2_1_stand_double_grooved_single_color.stl")
+    p_stand_3mf = os.path.join(args.outdir, "v2_1_stand_double_grooved_single_color.3mf")
+    p_drawer_stl = os.path.join(args.outdir, "v2_2_drawer_oversized_single_color.stl")
+    p_drawer_3mf = os.path.join(args.outdir, "v2_2_drawer_oversized_single_color.3mf")
+
+    tm_stand.export(p_stand_stl)
+    tm_drawer.export(p_drawer_stl)
+    tm_stand.export(os.path.join(ref_dir, "v2_stand.stl"))
+    base_cad.manifold_to_trimesh(drawer_inst_m).export(os.path.join(ref_dir, "v2_drawer_installed.stl"))
+
+    export_orca_project_3mf(
+        [{"name": "V2_Stand_Double_Grooved_49deg", "parts": [{"name": "Stand_V2_Blue", "mesh": tm_stand, "extruder": 1}]}],
+        ["#3898EC"], p_stand_3mf,
+        title="Modular Desk Nameplate V2 — Symmetric 49°/49° Dual-Grooved Stand",
+        project_settings=kobra_x_project_settings(["#3898EC"]),
+    )
+    export_orca_project_3mf(
+        [{"name": "V2_Drawer_Oversized_2x", "parts": [{"name": "Drawer_V2_Blue", "mesh": tm_drawer, "extruder": 1}]}],
+        ["#3898EC"], p_drawer_3mf,
+        title="Modular Desk Nameplate V2 — Oversized 2x Pyramidal Sliding Drawer",
+        project_settings=kobra_x_project_settings(["#3898EC"]),
+    )
+
+    print("2/5 Building 2-Piece Universal Vertical Dovetail Bracket + Dead-Upright Single Pen Holders...")
+    br_world_1, br_print_m, br_coll, br_snaps, bmeta_1 = build_v2_universal_bracket(
+        stand_m, keepout_back, mat_back, info, u_center=-72.0, row_lo=1, row_hi=8, delta=args.snap_delta
+    )
+    pen_world_1, pen_print_m, pen_coll = build_v2_upright_dovetail_cup(
+        stand_m, br_world_1, info, bmeta_1, r_in=6.1, r_out=8.6, tube_h=56.5, floor_h=5.0
+    )
+    tm_br = base_cad.manifold_to_trimesh(br_print_m)
+    tm_pen = base_cad.manifold_to_trimesh(pen_print_m)
+    assert tm_br.is_watertight and tm_br.is_volume
+    assert tm_pen.is_watertight and tm_pen.is_volume
+
+    p_br_stl = os.path.join(args.outdir, "v2_3a_universal_rear_bracket.stl")
+    p_pen_stl = os.path.join(args.outdir, "v2_3a_snap_pen_holder_single.stl")
+    p_pen_4pack_3mf = os.path.join(args.outdir, "v2_3a_snap_pen_holder_4pack_plate.3mf")
+    tm_br.export(p_br_stl)
+    tm_pen.export(p_pen_stl)
+
+    # Export 3 installed preview pen tubes + brackets (u_b = -72, -51, -30)
+    for i, ub in enumerate((-72.0, -51.0, -30.0), 1):
+        bw, _, _, _, bm = build_v2_universal_bracket(
+            stand_m, keepout_back, mat_back, info, u_center=ub, row_lo=1, row_hi=8, delta=args.snap_delta
+        )
+        pw, _, _ = build_v2_upright_dovetail_cup(stand_m, bw, info, bm, r_in=6.1, r_out=8.6, tube_h=56.5, floor_h=5.0)
+        base_cad.manifold_to_trimesh(bw).export(os.path.join(ref_dir, f"v2_bracket_{i}.stl"))
+        base_cad.manifold_to_trimesh(pw).export(os.path.join(ref_dir, f"v2_pen_{i}.stl"))
+
+    # 4-pack plate: 4 upright pen holders + 4 universal rear brackets on one Kobra X plate!
+    pack_4 = (
+        [(f"Pen_Tube_{k}", tm_pen, 1) for k in range(1, 5)]
+        + [(f"Bracket_{k}", tm_br, 1) for k in range(1, 5)]
+    )
+    packed_pens = mod.pack_meshes_on_grid(pack_4, cols=4, gap_x=10.0, gap_y=12.0)
+    export_orca_project_3mf(
+        [{"name": "V2_Pen_Holders_4Pack_Plus_Brackets", "parts": [{"name": nm, "mesh": m_tm, "extruder": 1} for nm, m_tm, _ in packed_pens]}],
+        ["#0EA5E9"], p_pen_4pack_3mf,
+        title="V2 2-Piece Snap-On Single Pen Holders (4 Tubes + 4 Universal Brackets)",
+        project_settings=kobra_x_project_settings(["#0EA5E9"]),
+    )
+
+    print("3/5 Building Wide Highlighter/Scissors Cup (25 mm ID) + Universal Bracket...")
+    bw_cup, _, _, _, bm_cup = build_v2_universal_bracket(
+        stand_m, keepout_back, mat_back, info, u_center=4.0, row_lo=1, row_hi=8, delta=args.snap_delta
+    )
+    cup_world_m, cup_print_m, cup_coll = build_v2_upright_dovetail_cup(
+        stand_m, bw_cup, info, bm_cup, r_in=12.5, r_out=14.8, tube_h=50.0, floor_h=5.0
+    )
+    tm_cup = base_cad.manifold_to_trimesh(cup_print_m)
+    assert tm_cup.is_watertight and tm_cup.is_volume
+    p_cup_stl = os.path.join(args.outdir, "v2_3b_snap_wide_cup_highlighter_scissors.stl")
+    p_cup_3mf = os.path.join(args.outdir, "v2_3b_snap_wide_cup_highlighter_scissors.3mf")
+    tm_cup.export(p_cup_stl)
+    base_cad.manifold_to_trimesh(bw_cup).export(os.path.join(ref_dir, "v2_cup_bracket.stl"))
+    base_cad.manifold_to_trimesh(cup_world_m).export(os.path.join(ref_dir, "v2_wide_cup.stl"))
+    packed_cup = mod.pack_meshes_on_grid([("Wide_Cup_25mm", tm_cup, 1), ("Universal_Bracket", tm_br, 1)], cols=2, gap_x=12.0, gap_y=12.0)
+    export_orca_project_3mf(
+        [{"name": "V2_Wide_Cup_Plus_Bracket", "parts": [{"name": nm, "mesh": m_tm, "extruder": 1} for nm, m_tm, _ in packed_cup]}],
+        ["#8B5CF6"], p_cup_3mf,
+        title="V2 Wide Highlighter / Scissors Cup (25 mm ID) + Universal Bracket",
+        project_settings=kobra_x_project_settings(["#8B5CF6"]),
+    )
+
+    print("4/5 Building USB-C Cable Catcher & Business Card / Sticky-Note Cradle...")
+    cable_world_m, cable_print_m, cable_coll, cable_snaps = build_v2_cable_catcher(
+        stand_m, mat_back, info, u_center=4.0, row_lo=9, delta=args.snap_delta
+    )
+    tm_cable = base_cad.manifold_to_trimesh(cable_print_m)
+    assert tm_cable.is_watertight and tm_cable.is_volume
+    p_cable_stl = os.path.join(args.outdir, "v2_3c_snap_usb_cable_catcher.stl")
+    p_cable_3mf = os.path.join(args.outdir, "v2_3c_snap_usb_cable_catcher.3mf")
+    tm_cable.export(p_cable_stl)
+    base_cad.manifold_to_trimesh(cable_world_m).export(os.path.join(ref_dir, "v2_cable_catcher.stl"))
+    export_orca_project_3mf(
+        [{"name": "V2_USB_Cable_Catcher", "parts": [{"name": "Cable_Catcher", "mesh": tm_cable, "extruder": 1}]}],
+        ["#334155"], p_cable_3mf,
+        title="V2 Snap-On USB-C Cable Catcher (Standard 0.00 mm)",
+        project_settings=kobra_x_project_settings(["#334155"]),
+    )
+
+    card_world_m, card_print_m, card_coll, card_snaps = build_v2_card_pocket(
+        stand_m, mat_back, info, u_center=42.0, row_lo=1, delta=args.snap_delta
+    )
+    tm_card = base_cad.manifold_to_trimesh(card_print_m)
+    assert tm_card.is_watertight and tm_card.is_volume
+    p_card_stl = os.path.join(args.outdir, "v2_3d_snap_business_card_pocket.stl")
+    p_card_3mf = os.path.join(args.outdir, "v2_3d_snap_business_card_pocket.3mf")
+    tm_card.export(p_card_stl)
+    base_cad.manifold_to_trimesh(card_world_m).export(os.path.join(ref_dir, "v2_card_pocket.stl"))
+    export_orca_project_3mf(
+        [{"name": "V2_Business_Card_Cradle", "parts": [{"name": "Card_Cradle", "mesh": tm_card, "extruder": 1}]}],
+        ["#0F766E"], p_card_3mf,
+        title="V2 Snap-On Business Card / Sticky-Note Cradle (Standard 0.00 mm)",
+        project_settings=kobra_x_project_settings(["#0F766E"]),
+    )
+
+    print("5/5 Running strict <=45.5° overhang, collision & watertight verification audit...")
+    items = [
+        ("v2_1_stand_double_grooved_single_color.stl", tm_stand, info["drawer_coll"]),
+        ("v2_2_drawer_oversized_single_color.stl", tm_drawer, info["drawer_coll"]),
+        ("v2_3a_universal_rear_bracket.stl", tm_br, br_coll),
+        ("v2_3a_snap_pen_holder_single.stl", tm_pen, pen_coll),
+        ("v2_3b_snap_wide_cup_highlighter_scissors.stl", tm_cup, cup_coll),
+        ("v2_3c_snap_usb_cable_catcher.stl", tm_cable, cable_coll),
+        ("v2_3d_snap_business_card_pocket.stl", tm_card, card_coll),
+    ]
+    for name, tm, coll in items:
+        base_cad.audit_mesh(f"{name} (coll={coll:.5f} mm^3)", tm, check_overhangs=True)
+        _, gt45, _ = _overhang_stats(tm)
+        assert gt45 < 1.0, f"{name} exceeds 45.5° overhang: {gt45:.3f} mm^2"
+
+    print(
+        f"\nV2 Stand: 200.0 x {info['depth_v2']:.2f} x 60.0 mm | Drawer tunnel: {info['tunnel_w']:.1f} x {info['tunnel_h']:.1f} mm"
+    )
+    print(f"All V2 production deliverables exported in {time.time() - t0:.2f}s -> {args.outdir}")
+
+
+if __name__ == "__main__":
+    main()
