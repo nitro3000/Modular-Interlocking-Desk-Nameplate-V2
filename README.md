@@ -37,9 +37,9 @@ Every `.3mf` is exported in native **Anycubic Slicer Next / OrcaSlicer** project
 | **V2.3B Wide Cup + Bracket** *(`25.0 mm` ID highlighter/scissors)* | [`.3mf`](1_v2_stand_drawer_and_rear_modules/v2_3b_snap_wide_cup_highlighter_scissors.3mf) · [`.stl`](1_v2_stand_drawer_and_rear_modules/v2_3b_snap_wide_cup_highlighter_scissors.stl) | `29.60 × 34.15 × 50.00 mm` (`25.0 mm` ID) + 1 bracket | `14.94 cm³` (+ bracket) | `250` | `50m 32s` | `17.65 g` | Cup `31.5°` (`0.00 mm² > 45.5°`) · **`0` warnings** |
 | **V2.3C USB-C Cable Catcher** | [`.3mf`](1_v2_stand_drawer_and_rear_modules/v2_3c_snap_usb_cable_catcher.3mf) · [`.stl`](1_v2_stand_drawer_and_rear_modules/v2_3c_snap_usb_cable_catcher.stl) | `24.00 × 17.40 × 14.35 mm` (`4` snap clips) | `2.49 cm³` | `72` | `12m 34s` | `2.22 g` | `45.0°` (`0.00 mm² > 45.5°`) · **`0` warnings** |
 | **V2.3D Business Card / Sticky-Note Cradle** | [`.3mf`](1_v2_stand_drawer_and_rear_modules/v2_3d_snap_business_card_pocket.3mf) · [`.stl`](1_v2_stand_drawer_and_rear_modules/v2_3d_snap_business_card_pocket.stl) | `92.00 × 26.40 × 18.13 mm` (`4` snap clips) | `9.16 cm³` | `91` | `27m 04s` | `8.63 g` | `0.58 mm² > 45.5°` corner · **`0` warnings** |
-| **V2.3E L-Shaped Phone & Tablet Clips (Pair)** *(Option 3-L, V1 & V2)* | [pair `.3mf`](1_v2_stand_drawer_and_rear_modules/v2_3e_snap_phone_holder_L_clips_pair.3mf) · [single `.stl`](1_v2_stand_drawer_and_rear_modules/v2_3e_snap_phone_holder_L_clip_single.stl) | `56.81 × 39.54 × 18.00 mm` ea (`9` tracks, `16 mm` pocket, `16 mm` lip, `+24 mm` desk foot) | `13.48 cm³` ea | `90` | `42m 21s` | `14.08 g` | **`0.0°`** (`0.00 mm² > 45.5°`) · **`0` warnings** |
+| **V2.3E L-Shaped Phone & Tablet Clips (Pair)** *(Option 3-L, V1 & V2)* | [pair `.3mf`](1_v2_stand_drawer_and_rear_modules/v2_3e_snap_phone_holder_L_clips_pair.3mf) · [single `.stl`](1_v2_stand_drawer_and_rear_modules/v2_3e_snap_phone_holder_L_clip_single.stl) | `56.81 × 39.54 × 18.00 mm` ea (`9` tracks, `16 mm` pocket, `8 mm` lip, `+24 mm` desk foot) | `12.88 cm³` ea | `90` | `40m 46s` | `13.19 g` | **`0.0°`** (`0.00 mm² > 45.5°`) · **`0` warnings** |
 
-> **Total V2 Core Print (Stand + 2× Drawer + 4 Pen Holders + 1 Wide Cup + Cable Catcher + Card Cradle + Phone L-Clips Pair):** `~10h 58m` · `~307.8 g` PLA across 7 single-color, support-free plates.
+> **Total V2 Core Print (Stand + 2× Drawer + 4 Pen Holders + 1 Wide Cup + Cable Catcher + Card Cradle + Phone L-Clips Pair):** `~10h 57m` · `~307.0 g` PLA across 7 single-color, support-free plates.
 
 ---
 
@@ -48,7 +48,7 @@ Every `.3mf` is exported in native **Anycubic Slicer Next / OrcaSlicer** project
 ![V2.3E L-Shaped Twin Anti-Tip Phone & Tablet Clips Preview](4_previews_and_docs/phone_holder_L_clips_preview.png)
 
 - **True `"L"` anti-tip desk foot**: Rests flat on `Z = 0`, extending **`+24.0 mm` past the stand toe** so tapping a heavy phone or mini tablet won't flip the stand over.
-- **Full device capture & case-friendly**: `16.0 mm` pocket depth + `16.0 mm` chamfered front retaining lip + `22.4 mm` axial USB-C clearance (`16.9 mm` vertical from shelf center to desk) in the wide-open gap between clips.
+- **Low-profile lip & case-friendly**: `16.0 mm` pocket depth + **`8.0 mm` low-profile chamfered front lip** (keeps the screen & home-swipe bar unobstructed) + `22.4 mm` axial USB-C clearance (`16.9 mm` vertical from shelf center to desk) in the wide-open gap between clips.
 - **Portrait, Landscape, or Tablet**: Slide the two independent clips closer together for portrait charging, or wider apart for landscape viewing or a mini tablet.
 - **Exact `0.0°` overhang & V1/V2 compatible**: Pure 2D cross-section extruded `18.0 mm` along `Z_print`, printing flat on its side with continuous perimeters wrapping around the L-bend and both full-width `Standard (0.00 mm)` snap prongs (`0.00000 mm³` collision on **both V2 and V1** stands).
 

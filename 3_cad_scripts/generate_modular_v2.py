@@ -623,7 +623,7 @@ def build_v2_phone_holder_L_clip(
     delta: float = SNAP_DELTA_MM,
     clip_w: float = 18.0,
     pocket_d: float = 16.0,
-    lip_h: float = 16.0,
+    lip_h: float = 8.0,
     lip_t: float = 4.2,
     v_shelf: float = 12.5,
 ):
@@ -634,7 +634,7 @@ def build_v2_phone_holder_L_clip(
       - 9 groove tracks (k=0..8): 2 full-width Standard (0.00 mm) snap-ribs (k=1, k=7) + 7 guide ribs.
       - Desk-resting Z=0 horizontal "L" anti-tip outrigger foot extends ~24 mm past stand toe
         so tapping a heavy phone or tablet cannot flip the stand over.
-      - 16.0 mm case-friendly pocket + 16.0 mm front retaining lip + raised charging shelf
+      - 16.0 mm case-friendly pocket + 8.0 mm low-profile front retaining lip + raised charging shelf
         (~22 mm axial USB-C cable clearance in the open gap between two clips).
       - 100% compatible with BOTH V2 and V1 grooved stands (0.00000 mm³ collision).
     """
@@ -672,7 +672,7 @@ def build_v2_phone_holder_L_clip(
     ]
     cs_parts.append(m3d.CrossSection([poly_vw_to_yz_ccw(spine_vw)]))
 
-    # 3. Unified "L" foot (resting flat on Z=0.0) + 16 mm case pocket + 16 mm front retaining lip
+    # 3. Unified "L" foot (resting flat on Z=0.0) + 16 mm case pocket + 8 mm low-profile front retaining lip
     w_pk_f = w_back + pocket_d
     w_lip_o = w_pk_f + lip_t
     y_foot_back = depth_v2 + 0.55
@@ -684,7 +684,7 @@ def build_v2_phone_holder_L_clip(
     p_spine_join_out = vw_to_yz(v_lo, w_back)
     p_shelf_b = vw_to_yz(v_shelf, w_back)
     p_shelf_f = vw_to_yz(v_shelf, w_pk_f)
-    # Chamfered top of 16 mm front retaining lip (1.4 mm bevel)
+    # Chamfered top of 8 mm low-profile front retaining lip (1.4 mm bevel)
     p_lip_in_pre = vw_to_yz(v_shelf + lip_h - 1.4, w_pk_f)
     p_lip_in_top = vw_to_yz(v_shelf + lip_h, w_pk_f + 1.1)
     p_lip_out_top = vw_to_yz(v_shelf + lip_h, w_lip_o - 1.1)
