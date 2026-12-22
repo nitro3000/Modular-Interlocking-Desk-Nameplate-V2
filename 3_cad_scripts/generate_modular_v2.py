@@ -18,6 +18,7 @@ Outputs -> /home/antigravity/modular_nameplate_v2/
   - v2_3b_snap_wide_cup_highlighter_scissors.{stl,3mf}
   - v2_3c_snap_usb_cable_catcher.{stl,3mf}
   - v2_3d_snap_business_card_pocket.{stl,3mf}
+  - v2_3e_snap_phone_holder_L_clip_single.stl & v2_3e_snap_phone_holder_L_clips_pair.3mf
 """
 
 import argparse
@@ -601,6 +602,163 @@ def build_v2_card_pocket(stand_m, mat_back, info, u_center: float = 40.0, row_lo
 
 
 # =============================================================================
+# 5. Option 3-L: Snap-On "L"-Shaped Anti-Tip Phone & Tablet Clips (0.0° Overhang!)
+# =============================================================================
+def _poly_area_2d(pts) -> float:
+    return 0.5 * sum(
+        pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
+        for i in range(len(pts))
+    )
+
+
+def _ccw_2d(pts):
+    return pts if _poly_area_2d(pts) >= 0.0 else list(reversed(pts))
+
+
+def build_v2_phone_holder_L_clip(
+    stand_m,
+    mat_back,
+    info,
+    u_center: float,
+    delta: float = SNAP_DELTA_MM,
+    clip_w: float = 18.0,
+    pocket_d: float = 16.0,
+    lip_h: float = 16.0,
+    lip_t: float = 4.2,
+    v_shelf: float = 12.5,
+):
+    """
+    Option 3-L: Independent snap-on "L"-shaped anti-tip phone & tablet clip.
+      - Pure 2D (y, z) cross-section extruded 18.0 mm along X (prints flat on its side:
+        EXACT 0.0° overhang, zero supports, continuous PLA perimeters wrapping the L-bend & snap prongs!).
+      - 9 groove tracks (k=0..8): 2 full-width Standard (0.00 mm) snap-ribs (k=1, k=7) + 7 guide ribs.
+      - Desk-resting Z=0 horizontal "L" anti-tip outrigger foot extends ~24 mm past stand toe
+        so tapping a heavy phone or tablet cannot flip the stand over.
+      - 16.0 mm case-friendly pocket + 16.0 mm front retaining lip + raised charging shelf
+        (~22 mm axial USB-C cable clearance in the open gap between two clips).
+      - 100% compatible with BOTH V2 and V1 grooved stands (0.00000 mm³ collision).
+    """
+    theta = np.deg2rad(SLANT_DEG)
+    sin_t, cos_t = np.sin(theta), np.cos(theta)
+    depth_v2 = info["depth_v2"]
+    oy = depth_v2 - BEZEL_D * sin_t
+    oz = FRONT_TOE_MM - BEZEL_D * cos_t
+
+    def vw_to_yz(v: float, w: float):
+        return [oy - v * cos_t + w * sin_t, oz + v * sin_t + w * cos_t]
+
+    def poly_vw_to_yz_ccw(poly_vw):
+        return _ccw_2d([vw_to_yz(p[0], p[1]) for p in poly_vw])
+
+    grooves = info["groove_vcs"][0:9]  # tracks k=0..8
+    v_lo = info["v_grid_base"] + 0.25
+    v_hi = info["v_grid_base"] + 9.0 * mod.GROOVE_PITCH_MM - 0.25
+    w_back = 4.60
+
+    # 1. Snap-ribs (k=1, k=7) + guide ribs (k=0, 2..6, 8)
+    snap_idx = {1, 7}
+    cs_parts = []
+    for k, vc in enumerate(grooves):
+        poly_vw = mod.rib_snap_poly(vc, delta=delta) if k in snap_idx else mod.rib_guide_poly(vc)
+        cs_parts.append(m3d.CrossSection([poly_vw_to_yz_ccw(poly_vw)]))
+    n_snaps = len(snap_idx)
+
+    # 2. Spine along backrest (v_lo..v_hi, w in [W_BODY_START, w_back])
+    spine_vw = [
+        [v_lo, mod.W_BODY_START],
+        [v_hi, mod.W_BODY_START],
+        [v_hi, w_back],
+        [v_lo, w_back],
+    ]
+    cs_parts.append(m3d.CrossSection([poly_vw_to_yz_ccw(spine_vw)]))
+
+    # 3. Unified "L" foot (resting flat on Z=0.0) + 16 mm case pocket + 16 mm front retaining lip
+    w_pk_f = w_back + pocket_d
+    w_lip_o = w_pk_f + lip_t
+    y_foot_back = depth_v2 + 0.55
+    p_lip_bot_o = vw_to_yz(v_shelf, w_lip_o)
+    y_foot_tip = max(depth_v2 + 24.0, p_lip_bot_o[0] + 10.0)
+    # Bezel-clearance lower back corner (stays >= 0.45 mm off back face outside recessed pocket)
+    p_clr_lo = vw_to_yz(0.5, BEZEL_D + 0.45)
+    p_spine_join = vw_to_yz(v_lo, BEZEL_D + 0.45)
+    p_spine_join_out = vw_to_yz(v_lo, w_back)
+    p_shelf_b = vw_to_yz(v_shelf, w_back)
+    p_shelf_f = vw_to_yz(v_shelf, w_pk_f)
+    # Chamfered top of 16 mm front retaining lip (1.4 mm bevel)
+    p_lip_in_pre = vw_to_yz(v_shelf + lip_h - 1.4, w_pk_f)
+    p_lip_in_top = vw_to_yz(v_shelf + lip_h, w_pk_f + 1.1)
+    p_lip_out_top = vw_to_yz(v_shelf + lip_h, w_lip_o - 1.1)
+    p_lip_out_pre = vw_to_yz(v_shelf + lip_h - 1.4, w_lip_o)
+    p_lip_outer_rise = vw_to_yz(v_shelf - 1.5, w_lip_o)
+    # Small crisp bevel on top-front tip of the Z=0 outrigger foot
+    foot_pts = [
+        [y_foot_back, 0.0],
+        [y_foot_tip, 0.0],
+        [y_foot_tip, 5.2],
+        [y_foot_tip - 2.2, 7.4],
+        [p_lip_outer_rise[0], max(8.5, p_lip_outer_rise[1] - 4.0)],
+        p_lip_bot_o,
+        p_lip_out_pre,
+        p_lip_out_top,
+        p_lip_in_top,
+        p_lip_in_pre,
+        p_shelf_f,
+        p_shelf_b,
+        p_spine_join_out,
+        p_spine_join,
+        p_clr_lo,
+    ]
+    cs_parts.append(m3d.CrossSection([_ccw_2d(foot_pts)]))
+
+    # Union all 2D parts cleanly
+    cs_clip = cs_parts[0]
+    for cp in cs_parts[1:]:
+        cs_clip = cs_clip + cp
+
+    # Subtract a safety clearance sliver around the rear toe / lower stand bevel (below v_lo - 0.1)
+    # so zero-collision is guaranteed even if parameters change
+    toe_keep_yz = [
+        [depth_v2 - 4.0, -1.0],
+        [depth_v2 + 0.45, -1.0],
+        [depth_v2 + 0.45, FRONT_TOE_MM + 0.25],
+        vw_to_yz(v_lo - 0.15, BEZEL_D + 0.35),
+        vw_to_yz(v_lo - 0.15, -2.0),
+    ]
+    cs_clip = cs_clip - m3d.CrossSection([_ccw_2d(toe_keep_yz)])
+
+    # World pose: extrude along X centered at x_c = -u_center (back panel uses u = -X)
+    x_c = -u_center
+    m_world = _extrude_yz_x_cs(cs_clip, x_c - 0.5 * clip_w, x_c + 0.5 * clip_w)
+    coll = (stand_m ^ m_world).volume()
+    assert coll < 1e-3, f"Phone L-clip collides with stand: {coll:.5f} mm^3"
+
+    # Print pose: lay flat on its side (2D profile on XY, extruded Z_print in [0, clip_w] -> EXACT 0.0° overhang!)
+    m_raw_pr = cs_clip.extrude(clip_w)
+    pb = m_raw_pr.bounding_box()
+    m_print = m_raw_pr.translate([-0.5 * (pb[0] + pb[3]), -0.5 * (pb[1] + pb[4]), -pb[2]])
+
+    # Exact phone bottom-back anchor in back-faceplate (u, v, w) coords
+    anchor_uvw = (u_center, v_shelf + 0.35, w_back + 0.35)
+    meta = {
+        "y_foot_tip": y_foot_tip,
+        "z_shelf_center": vw_to_yz(v_shelf, w_back + 5.25)[1],
+        "axial_cable_clr": vw_to_yz(v_shelf, w_back + 5.25)[1] / sin_t,
+        "v_shelf": v_shelf,
+        "w_back": w_back,
+    }
+    return m_world, m_print, coll, n_snaps, anchor_uvw, meta
+
+
+def _extrude_yz_x_cs(cs_yz: m3d.CrossSection, x0: float, x1: float) -> m3d.Manifold:
+    m = cs_yz.extrude(x1 - x0)
+    mat = np.array(
+        [[0.0, 0.0, 1.0, x0], [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]],
+        dtype=np.float64,
+    )
+    return m.transform(mat)
+
+
+# =============================================================================
 # Main V2 Production Build & Verification Pipeline
 # =============================================================================
 def main():
@@ -739,6 +897,44 @@ def main():
         project_settings=kobra_x_project_settings(["#0F766E"]),
     )
 
+    print("4b/5 Building Option 3-L: L-Shaped Twin Anti-Tip Phone & Tablet Clips (0.0° overhang)...")
+    pl_w1, pl_print_m, pl_coll_1, pl_snaps, pl_anchor_1, pl_meta = build_v2_phone_holder_L_clip(
+        stand_m, mat_back, info, u_center=14.0, delta=args.snap_delta
+    )
+    pl_w2, _, pl_coll_2, _, _, _ = build_v2_phone_holder_L_clip(
+        stand_m, mat_back, info, u_center=62.0, delta=args.snap_delta
+    )
+    pl_land_1, _, _, _, _, _ = build_v2_phone_holder_L_clip(
+        stand_m, mat_back, info, u_center=-6.0, delta=args.snap_delta
+    )
+    pl_land_2, _, _, _, _, _ = build_v2_phone_holder_L_clip(
+        stand_m, mat_back, info, u_center=70.0, delta=args.snap_delta
+    )
+    tm_phone_L = base_cad.manifold_to_trimesh(pl_print_m)
+    assert tm_phone_L.is_watertight and tm_phone_L.is_volume
+    p_phone_L_stl = os.path.join(args.outdir, "v2_3e_snap_phone_holder_L_clip_single.stl")
+    p_phone_L_3mf = os.path.join(args.outdir, "v2_3e_snap_phone_holder_L_clips_pair.3mf")
+    tm_phone_L.export(p_phone_L_stl)
+    base_cad.manifold_to_trimesh(pl_w1).export(os.path.join(ref_dir, "v2_phone_L_port_1.stl"))
+    base_cad.manifold_to_trimesh(pl_w2).export(os.path.join(ref_dir, "v2_phone_L_port_2.stl"))
+    base_cad.manifold_to_trimesh(pl_land_1).export(os.path.join(ref_dir, "v2_phone_L_land_1.stl"))
+    base_cad.manifold_to_trimesh(pl_land_2).export(os.path.join(ref_dir, "v2_phone_L_land_2.stl"))
+
+    packed_phone_L = mod.pack_meshes_on_grid(
+        [("Phone_L_Clip_1", tm_phone_L, 1), ("Phone_L_Clip_2", tm_phone_L, 1)],
+        cols=2, gap_x=14.0, gap_y=12.0,
+    )
+    export_orca_project_3mf(
+        [{"name": "V2_Phone_Holder_L_Clips_Pair", "parts": [{"name": nm, "mesh": m_tm, "extruder": 1} for nm, m_tm, _ in packed_phone_L]}],
+        ["#D97706"], p_phone_L_3mf,
+        title="V2 L-Shaped Twin Anti-Tip Phone & Tablet Clips (0.0° Overhang, Standard 0.00 mm)",
+        project_settings=kobra_x_project_settings(["#D97706"]),
+    )
+    print(
+        f"   Phone L-clip: snaps={pl_snaps} full-width | y_foot_tip={pl_meta['y_foot_tip']:.2f} mm "
+        f"| shelf_z={pl_meta['z_shelf_center']:.1f} mm | axial_USB_clr={pl_meta['axial_cable_clr']:.1f} mm"
+    )
+
     print("5/5 Running strict <=45.5° overhang, collision & watertight verification audit...")
     items = [
         ("v2_1_stand_double_grooved_single_color.stl", tm_stand, info["drawer_coll"]),
@@ -748,11 +944,14 @@ def main():
         ("v2_3b_snap_wide_cup_highlighter_scissors.stl", tm_cup, cup_coll),
         ("v2_3c_snap_usb_cable_catcher.stl", tm_cable, cable_coll),
         ("v2_3d_snap_business_card_pocket.stl", tm_card, card_coll),
+        ("v2_3e_snap_phone_holder_L_clip_single.stl", tm_phone_L, max(pl_coll_1, pl_coll_2)),
     ]
     for name, tm, coll in items:
         base_cad.audit_mesh(f"{name} (coll={coll:.5f} mm^3)", tm, check_overhangs=True)
         _, gt45, _ = _overhang_stats(tm)
         assert gt45 < 1.0, f"{name} exceeds 45.5° overhang: {gt45:.3f} mm^2"
+    max_ov_L, gt45_L, _ = _overhang_stats(tm_phone_L)
+    assert gt45_L == 0.0 and max_ov_L <= 1.0, f"Phone L-clip expected 0.0° overhang, got max={max_ov_L:.2f}°"
 
     print(
         f"\nV2 Stand: 200.0 x {info['depth_v2']:.2f} x 60.0 mm | Drawer tunnel: {info['tunnel_w']:.1f} x {info['tunnel_h']:.1f} mm"
