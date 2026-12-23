@@ -16,7 +16,7 @@
   - **Kisko Trademark** (`3a_kisko_trademark_2color_white_red.3mf`), **Surfing Alligator** (`3b_surfing_alligator_4color_kobra_x.3mf`), **Mr. Freeze** (`3c_mr_freeze_4color_kobra_x.3mf`) + `logo_parts/`
   - **`ANDREW F.`** individual snap-on letters plate & STLs (`4_letters_ANDREW_F/`) + full 39-character `alphabet_A_to_Z/` library
   - **Subtitle strip** (`4b_subtitle_strip_2color_kobra_x.3mf` / `.stl`) + blank customizable face-down templates (`subtitle_templates/`)
-  - **7 Snap-on front/status gadgets** (`front_gadgets/`): Focus Mode / Do Not Disturb, Canada, Red Poppy (Remembrance Day), Ukraine, Jamaica, Brazil, Mexico
+  - **8 Snap-on front/status gadgets** (`front_gadgets/`): Focus Mode / Do Not Disturb, Canada, Red Poppy (Remembrance Day), Ukraine, Jamaica, Brazil, Mexico, Belgium
   - **10-min Snap-Fit Test Coupon** (`5_snap_fit_test_coupon_plate.3mf`)
 - `3_cad_scripts/` — Standalone Python CAD generator stack (`generate_modular_v2.py`, `generate_modular_nameplate.py`, `generate_mr_freeze.py`, `generate_subtitle_templates.py`, `generate_front_gadgets.py`, `generate_nameplate.py`, `kobra_x_profiles.py`, `orca_3mf.py`, `requirements.txt`, `kobra_x_presets/`, `assets/`).
 - `4_previews_and_docs/` — High-resolution 3D CAD preview renders (`modular_nameplate_v2_preview.png`, `phone_holder_L_clips_preview.png`, `front_gadgets_preview.png`, `mr_freeze_element_preview.png`).

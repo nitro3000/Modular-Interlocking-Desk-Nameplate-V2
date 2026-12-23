@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Modular Snap-On Front Gadgets Generator (7 Face-Down Flush Inlay Badges)
+Modular Snap-On Front Gadgets Generator (8 Face-Down Flush Inlay Badges)
 Designed for the 14-track 4.50 mm horizontal groove Kisko Desktop Nameplate Stand.
 
 Verified Fit Tolerance : Standard (delta = 0.00 mm)
@@ -16,6 +16,7 @@ Gadgets:
   05. Jamaica Flag                              (30.0 x 17.4 mm, 4 tracks, 3-color: Green + Yellow + Black)
   06. Brazil Flag                               (30.0 x 17.4 mm, 4 tracks, 4-color: Green + Yellow + Blue + White)
   07. Mexico Flag                               (30.0 x 17.4 mm, 4 tracks, 4-color: Green + White + Red + Gold)
+  08. Belgium Flag                              (30.0 x 17.4 mm, 4 tracks, 3-color: Black + Yellow + Red)
 """
 
 import argparse
@@ -380,6 +381,30 @@ def design_07_flag_mexico():
     }
 
 
+def design_08_flag_belgium():
+    w, h, r = FLAG_W, FLAG_H, FLAG_R
+    outer = _rounded_rect_shp(w, h, r)
+    # Equal vertical tricolor: Black (left) | Yellow (center) | Red (right)
+    third = w / 3.0
+    yellow_mid = box(-0.5 * third, -h * 0.5 - 1.0, +0.5 * third, +h * 0.5 + 1.0).intersection(outer)
+    red_right = box(+0.5 * third, -h * 0.5 - 1.0, +w * 0.5 + 1.0, +h * 0.5 + 1.0).intersection(outer)
+    return {
+        "slug": "gadget_08_flag_belgium_3color",
+        "title": "Belgium Flag (3-Color Flush Inlay)",
+        "tracks": 4,
+        "w": w,
+        "h": h,
+        "snap_rows_local": (1, 2),
+        "snap_x_windows": lambda u0, u1: [(u0 + 3.0, u0 + 11.5), (u1 - 11.5, u1 - 3.0)],
+        "outer": outer,
+        "colors": [
+            ("black", "#1F242B", "Slot1_Black_Left_Band_And_SnapRails", None),
+            ("yellow", "#FDDA24", "Slot2_Yellow_Center_Band", yellow_mid),
+            ("red", "#EF3340", "Slot3_Red_Right_Band", red_right),
+        ],
+    }
+
+
 ALL_DESIGNS = [
     design_01_status_focus_dnd,
     design_02_flag_canada,
@@ -388,6 +413,7 @@ ALL_DESIGNS = [
     design_05_flag_jamaica,
     design_06_flag_brazil,
     design_07_flag_mexico,
+    design_08_flag_belgium,
 ]
 
 
@@ -443,8 +469,9 @@ def save_2d_check(designs, out_png: str):
         ax.set_ylim(b[1] - pad, b[3] + pad)
         ax.set_title(f"{d['title']}\n{d['w']:.1f} x {d['h']:.1f} mm ({d['tracks']} tracks)", fontsize=9.2, fontweight="bold", color="#0F172A")
 
-    axes.flat[7].text(0.5, 0.5, "Standard 0.00 mm\nSnap Tolerance\n\nFace-Down Flush Inlay\n0.80 mm (4 Layers)\nRailings UP\nMax Overhang 34.2°",
-                      ha="center", va="center", fontsize=11, fontweight="bold", color="#1E293B", transform=axes.flat[7].transAxes)
+    if len(designs) < len(axes.flat):
+        axes.flat[-1].text(0.5, 0.5, "Standard 0.00 mm\nSnap Tolerance\n\nFace-Down Flush Inlay\n0.80 mm (4 Layers)\nRailings UP\nMax Overhang 34.2°",
+                           ha="center", va="center", fontsize=11, fontweight="bold", color="#1E293B", transform=axes.flat[-1].transAxes)
     plt.tight_layout(pad=1.2)
     os.makedirs(os.path.dirname(os.path.abspath(out_png)), exist_ok=True)
     plt.savefig(out_png, dpi=140, bbox_inches="tight")
@@ -562,9 +589,10 @@ def main():
         "gadget_05_flag_jamaica_3color":          (-24.0, 1),   # Bottom row 4 tracks
         "gadget_06_flag_brazil_4color":           (+20.0, 1),   # Bottom row 4 tracks
         "gadget_07_flag_mexico_4color":           (+64.0, 1),   # Bottom row 4 tracks
+        "gadget_08_flag_belgium_3color":          (-24.0, 5),   # Middle row 4 tracks (k=5..8)
     }
 
-    print(f"Building all 7 face-down flush snap-on front gadgets (Standard delta={args.snap_delta:.2f} mm)...")
+    print(f"Building all {len(designs)} face-down flush snap-on front gadgets (Standard delta={args.snap_delta:.2f} mm)...")
     for spec in designs:
         u_c, r0 = mount_plan[spec["slug"]]
         pr_parts, face_parts, snaps, max_ov, coll = build_facedown_badge(
@@ -613,7 +641,7 @@ def main():
             f"max_ovh={max_ang:.1f}° (gt45={gt45:.2f})"
         )
 
-    print(f"\nAll 7 front gadgets built & verified in {time.time() - t0:.2f}s -> {args.outdir}")
+    print(f"\nAll {len(designs)} front gadgets built & verified in {time.time() - t0:.2f}s -> {args.outdir}")
 
 
 if __name__ == "__main__":

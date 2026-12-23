@@ -1,4 +1,4 @@
-# Snap-On Front Gadgets Collection (7 Face-Down Flush Badges)
+# Snap-On Front Gadgets Collection (8 Face-Down Flush Badges)
 
 Every gadget snaps directly onto your existing 49° grooved nameplate stand using the print-tested **`Standard (0.00 mm)`** snap-fit tolerance (`4` localized twin-prong snap clips + alignment guide ribs), with **equal `0.80 mm` (`4` layers @ `0.20 mm`) flush non-embossed multi-color inlays**, **`0.44 mm` solid backing**, and **upward-pointing snap railings** (`max overhang = 34.2°`, `0.00 mm² > 45.5°`, zero supports, rigid `180°` Y-rotation — **do not flip**).
 
@@ -15,8 +15,9 @@ Every gadget snaps directly onto your existing 49° grooved nameplate stand usin
 | 05 | **Jamaica Flag** | `gadget_05_flag_jamaica_3color.3mf` | `30.0 × 17.4 × 3.37 mm` | `4` | Slot 1 Green `#009B3A` · Slot 2 Yellow `#FED100` · Slot 3 Black `#1F242B` | **`6m 24s`** · `8` swaps · `1.93 g` |
 | 06 | **Brazil Flag** | `gadget_06_flag_brazil_4color.3mf` | `30.0 × 17.4 × 3.37 mm` | `4` | Slot 1 Green `#009C3B` · Slot 2 Yellow `#FFDF00` · Slot 3 Blue `#002776` · Slot 4 White `#F7F7F7` | **`7m 40s`** · `12` swaps · `2.12 g` |
 | 07 | **Mexico Flag** | `gadget_07_flag_mexico_4color.3mf` | `30.0 × 17.4 × 3.37 mm` | `4` | Slot 1 Green `#006847` · Slot 2 White `#F7F7F7` · Slot 3 Red `#CE1126` · Slot 4 Gold `#C4842D` | **`7m 33s`** · `12` swaps · `2.09 g` |
+| 08 | **Belgium Flag** | `gadget_08_flag_belgium_3color.3mf` | `30.0 × 17.4 × 3.37 mm` | `4` | Slot 1 Black `#1F242B` · Slot 2 Yellow `#FDDA24` · Slot 3 Red `#EF3340` | **`6m 07s`** · `8` swaps · `1.90 g` |
 
-*(Individual per-color STLs for every gadget are stored in [`parts/`](parts/). All 7 `.3mf`s passed headless OrcaSlicer `v2.5.4` slicing with `return_code = 0`, `0` warnings, `0.00000 mm³` color overlap, and `0.00000 mm³` stand collision.)*
+*(Individual per-color STLs for every gadget are stored in [`parts/`](parts/). All 8 `.3mf`s passed headless OrcaSlicer `v2.5.4` slicing with `return_code = 0`, `0` warnings, `0.00000 mm³` color overlap, and `0.00000 mm³` stand collision.)*
 
 ---
 
