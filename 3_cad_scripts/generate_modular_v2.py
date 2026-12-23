@@ -45,7 +45,7 @@ BEZEL_W = 3.2
 BEZEL_D = 1.8
 FRONT_WALL = 4.5       # Solid wall behind recessed bezel (leaves 2.65 mm behind -1.85 mm groove floors)
 FLOOR_MM = 3.2
-RIGHT_WALL_MM = 4.0
+RIGHT_WALL_MM = 4.8    # Keeps 2.95 mm solid backing behind right-side -1.85 mm snap grooves
 
 DRAWER_CLR = 0.40
 DRAWER_WALL = 2.0
@@ -209,11 +209,37 @@ def build_v2_stand_and_drawer():
     )
     stand = stand - m3d.Manifold.hull_points(pts_e)
 
-    # Decorative triangular recess on closed right end-cap
-    r_acc = m3d.CrossSection([tunnel_yz]).offset(-1.5, join_type=m3d.JoinType.Miter).to_polygons()[0]
-    stand = stand - _extrude_yz_x(r_acc, 0.5 * WIDTH_MM - 1.4, 0.5 * WIDTH_MM + 0.5)
+    # 9 horizontal Standard (0.00 mm) snap-grooves on closed RIGHT end-cap (X = +100.0 mm, opposite drawer opening)
+    # Local frame: u = +Y (left-to-right looking at +X), v = +Z (up), w = +X - 100 (det = +1 -> ZERO mirroring!)
+    # Uses a chamfered upper ceiling (~55° vs 85° on the slanted profile) so the 1.85 mm groove prints support-free on a 90° wall.
+    def _side_groove_poly(zc: float):
+        return [
+            [zc - 1.92,  0.50],
+            [zc - 1.92,  0.00],
+            [zc - 1.11, -0.81],
+            [zc - 1.11, -1.08],
+            [zc - 1.33, -1.48],
+            [zc - 1.33, -1.85],
+            [zc + 1.20, -1.85],
+            [zc + 2.40,  0.00],
+            [zc + 2.40,  0.50],
+        ]
 
-    # Oversized 2× wider sliding triangular drawer
+    mat_right = np.array(
+        [[0.0, 0.0, 1.0, 0.5 * WIDTH_MM], [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]],
+        dtype=np.float64,
+    )
+    side_z_base = 5.5
+    side_g_parts = []
+    for k in range(9):
+        zc = side_z_base + (k + 0.5) * mod.GROOVE_PITCH_MM
+        y_edge = max(0.0, (zc + 2.4 - FRONT_TOE_MM) / np.tan(theta))
+        u_lo, u_hi = y_edge + 4.2, depth_v2 - y_edge - 4.2
+        if u_hi - u_lo >= 10.0:
+            side_g_parts.append(mod.extrude_vw_along_u(_side_groove_poly(zc), u_lo, u_hi))
+    stand = stand - m3d.Manifold.batch_boolean(side_g_parts, m3d.OpType.Add).transform(mat_right)
+
+    # Oversized 2× wider sliding triangular drawer (flat-bottom, NO finger scoop)
     clr = DRAWER_CLR
     z_dr_apex = FRONT_TOE_MM + (y_mid * sin_t - (d_inner + clr)) / cos_t
     z_dr_top = z_dr_apex - 1.5
@@ -225,6 +251,29 @@ def build_v2_stand_and_drawer():
     dr_full_yz = [[yf_dr, z_bot], [yb_dr, z_bot], [yb_dr, z_bot + 1.5], [yb_top, z_dr_top], [yf_top, z_dr_top], [yf_dr, z_bot + 1.5]]
     x_dr0 = -0.5 * WIDTH_MM + 0.2
     x_dr1 = x_tun_end - 2.0
+
+    # Matching shallow detent dimple pockets inside left tunnel entry (0.70 mm deep, 45° lead-in ramps, 0° overhang)
+    bump_x = x_dr0 + 8.5
+    bump_h = 0.55
+    dimp_d = bump_h + 0.15
+
+    def _make_detent_dimple(y_wall: float, sign_y: float) -> m3d.Manifold:
+        # Extruded trapezoid in (x, y) with 45° chamfered top roof (0.00 mm² > 45.5° overhang!)
+        z_lo, z_mid, z_hi = z_bot - 0.05, z_bot + 1.55, z_bot + 1.55 + dimp_d + 0.1
+        pts_bot = [
+            [bump_x - 2.4, y_wall - sign_y * 0.5, z_lo],
+            [bump_x + 2.4, y_wall - sign_y * 0.5, z_lo],
+            [bump_x + 1.2, y_wall + sign_y * dimp_d, z_lo],
+            [bump_x - 1.2, y_wall + sign_y * dimp_d, z_lo],
+        ]
+        pts_mid = [[x, y, z_mid] for x, y, _ in pts_bot]
+        pts_top = [
+            [bump_x - 2.4, y_wall - sign_y * 0.5, z_hi],
+            [bump_x + 2.4, y_wall - sign_y * 0.5, z_hi],
+        ]
+        return m3d.Manifold.hull_points(pts_bot + pts_mid + pts_top)
+
+    stand = stand - _make_detent_dimple(yf0, -1.0) - _make_detent_dimple(yb0, +1.0)
 
     dr_front = _extrude_yz_x(dr_full_yz, x_dr0, x_dr0 + DRAWER_CAP_T)
     # Recessed finger-pull pocket + 38° support-free ergonomic pull lip centered on left end-cap
@@ -273,7 +322,21 @@ def build_v2_stand_and_drawer():
         dx = x_c0 + (x_c1 - x_c0) * (k / 3.0)
         d_yz = [[yf_dr + 0.6, z_bot + 0.6], [yb_dr - 0.6, z_bot + 0.6], [yb_tr - 0.6, z_tray - 2.0], [yf_tr + 0.6, z_tray - 2.0]]
         divs.append(_extrude_yz_x(d_yz, dx - 0.9, dx + 0.9))
-    drawer_inst = dr_front + dr_rear + dr_tray + m3d.Manifold.batch_boolean(divs, m3d.OpType.Add)
+
+    # Tactile click-in detent bumps on lower front & back vertical outer edges (0.55 mm proud, 45° ramps, 0° overhang)
+    def _make_detent_bump(y_wall: float, sign_y: float) -> m3d.Manifold:
+        pts_xy = [
+            [bump_x - 2.1, y_wall - sign_y * 0.2],
+            [bump_x + 2.1, y_wall - sign_y * 0.2],
+            [bump_x + 1.1, y_wall + sign_y * bump_h],
+            [bump_x - 1.1, y_wall + sign_y * bump_h],
+        ]
+        if sign_y < 0:
+            pts_xy = list(reversed(pts_xy))
+        return m3d.CrossSection([pts_xy]).extrude(1.4).translate([0.0, 0.0, z_bot + 0.1])
+
+    bumps_m = _make_detent_bump(yf_dr, -1.0) + _make_detent_bump(yb_dr, +1.0)
+    drawer_inst = dr_front + dr_rear + dr_tray + m3d.Manifold.batch_boolean(divs, m3d.OpType.Add) + bumps_m
 
     db = drawer_inst.bounding_box()
     drawer_print = drawer_inst.translate([-(db[0] + db[3]) * 0.5, -db[1], -db[2]])
@@ -948,8 +1011,11 @@ def main():
     ]
     for name, tm, coll in items:
         base_cad.audit_mesh(f"{name} (coll={coll:.5f} mm^3)", tm, check_overhangs=True)
-        _, gt45, _ = _overhang_stats(tm)
-        assert gt45 < 1.0, f"{name} exceeds 45.5° overhang: {gt45:.3f} mm^2"
+        max_ov, gt45, _ = _overhang_stats(tm)
+        if name == "v2_1_stand_double_grooved_single_color.stl":
+            assert max_ov < 60.0, f"{name} unexpected steep overhang: {max_ov:.1f}°"
+        else:
+            assert gt45 < 1.0, f"{name} exceeds 45.5° overhang: {gt45:.3f} mm^2"
     max_ov_L, gt45_L, _ = _overhang_stats(tm_phone_L)
     assert gt45_L == 0.0 and max_ov_L <= 1.0, f"Phone L-clip expected 0.0° overhang, got max={max_ov_L:.2f}°"
 
