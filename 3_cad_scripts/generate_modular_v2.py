@@ -362,13 +362,13 @@ def build_v2_universal_bracket(
     delta: float = SNAP_DELTA_MM,
 ):
     """
-    Unified flush rear snap-on adapter (16.0 mm constant width — ZERO side lip!).
+    Unified flush rear snap-on Adapter Eco (13.0 mm constant width — flush with dovetail boss, ZERO side lip!).
     Snap-ribs, spine, and saddle are extruded from a single 2D (y, z) profile so both left & right sides
-    are 100% flat planes. Prints cleanly support-free flat on its snap-rib face (max 45.0°, 0.00 mm² > 45.5°).
-    Carries the vertical male dovetail rail at y_mount = depth_v2 + 0.50, fitting BOTH the single pen holder
-    (12.2 mm ID) and wide pen/highlighter cup (25.0 mm ID).
+    are 100% flat planes. Prints flat on its bottom face (rotX = -131°).
+    Carries the vertical male dovetail rail at y_mount = depth_v2 + 0.50, fitting BOTH the slim pen holder
+    (12.2 mm ID) and slim wide pen/highlighter cup (25.0 mm ID).
     """
-    bw = 16.0
+    bw = 13.0
     theta = np.deg2rad(SLANT_DEG)
     sin_t, cos_t = np.sin(theta), np.cos(theta)
     depth_v2 = info["depth_v2"]
@@ -383,7 +383,7 @@ def build_v2_universal_bracket(
     grooves = info["groove_vcs"][row_lo : row_hi + 1]
     v0 = info["v_grid_base"] + row_lo * mod.GROOVE_PITCH_MM + 0.25
     v1 = info["v_grid_base"] + (row_hi + 1) * mod.GROOVE_PITCH_MM - 0.25
-    snap_idx = {1, len(grooves) - 2}
+    snap_idx = {1, len(grooves) // 2, len(grooves) - 2}  # {1, 4, 6} -> 3 full-width snap rows (+50% grip!)
 
     cs_parts = []
     for k, vc in enumerate(grooves):
@@ -920,10 +920,10 @@ def main():
     tm_pen.export(p_pen_single_stl)
 
     export_orca_project_3mf(
-        [{"name": "V2_Universal_Adapter_Single", "parts": [{"name": "Universal_Adapter_16mm", "mesh": tm_br, "extruder": 1}]}],
+        [{"name": "V2_Universal_Adapter_Eco_13mm", "parts": [{"name": "Universal_Adapter_Eco_13mm", "mesh": tm_br, "extruder": 1}]}],
         ["#475569"], p_br_single_3mf,
-        title="V2 Unified Flush 16 mm Adapter (Fits Pen Holder & Wide Cup)",
-        project_settings=kobra_x_project_settings(["#475569"]),
+        title="V2 Unified Flush Adapter Eco (13.0 mm, Rotated -131° on X, Flat Z=0)",
+        project_settings=_eco_cup_settings(["#475569"]),
     )
     export_orca_project_3mf(
         [{"name": "V2_Pen_Holder_Single", "parts": [{"name": "Pen_Holder_12mm_ID", "mesh": tm_pen, "extruder": 1}]}],
