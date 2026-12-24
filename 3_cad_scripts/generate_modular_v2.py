@@ -394,15 +394,17 @@ def build_v2_universal_bracket(
     spine_vw = [[v0, mod.W_BODY_START], [v1, mod.W_BODY_START], [v1, 2.40], [v0, 2.40]]
     cs_parts.append(m3d.CrossSection([_ccw_2d([vw_to_yz(p[0], p[1]) for p in spine_vw])]))
 
+    cs_ribs_and_spine = cs_parts[0]
+    for cp in cs_parts[1:]:
+        cs_ribs_and_spine = cs_ribs_and_spine + cp
+    m_ribs_and_spine = _extrude_yz_x_cs(cs_ribs_and_spine, x_c - 0.5 * bw, x_c + 0.5 * bw)
+
     z_br_lo = max(2.8, vw_to_yz(v0, 2.40)[1])
     z_br_hi = vw_to_yz(v1, 2.40)[1]
     saddle_yz = [vw_to_yz(v0, 2.40), vw_to_yz(v1, 2.40), [y_mount, z_br_hi], [y_mount, z_br_lo]]
-    cs_parts.append(m3d.CrossSection([_ccw_2d(saddle_yz)]))
-
-    cs_body = cs_parts[0]
-    for cp in cs_parts[1:]:
-        cs_body = cs_body + cp
-    m_body_world = _extrude_yz_x_cs(cs_body, x_c - 0.5 * bw, x_c + 0.5 * bw) - keepout_back
+    cs_saddle = m3d.CrossSection([_ccw_2d(saddle_yz)])
+    # IMPORTANT: subtract keepout_back ONLY from the saddle bridge, NEVER from the snap-ribs or spine!
+    m_saddle = _extrude_yz_x_cs(cs_saddle, x_c - 0.5 * bw, x_c + 0.5 * bw) - keepout_back
 
     # Male vertical dovetail rail extruded along Z from z_br_lo to z_br_hi (fits both pen tube & wide cup!)
     dt_xy = [
@@ -414,7 +416,7 @@ def build_v2_universal_bracket(
         [x_c - 3.5, y_mount],
     ]
     dt_male = m3d.CrossSection([dt_xy]).extrude(z_br_hi - z_br_lo).translate([0.0, 0.0, z_br_lo])
-    bracket_world = m_body_world + dt_male
+    bracket_world = m_ribs_and_spine + m_saddle + dt_male
 
     coll = (stand_m ^ bracket_world).volume()
     assert coll < 1e-3, f"Universal adapter collides with stand: {coll:.5f} mm^3"
@@ -422,6 +424,8 @@ def build_v2_universal_bracket(
     mat_back_inv = _invert_rigid_3x4(mat_back)
     m_face_pose = bracket_world.transform(mat_back_inv)
     fb = m_face_pose.bounding_box()
+    # Assert exact gadget snap-rib bed plane (W_BED = -1.75 mm -> full 2.13 mm protrusion intact!)
+    assert abs(fb[2] - mod.W_BED) < 0.05, f"Adapter snap-ribs truncated! min_w={fb[2]:.3f}, expected {mod.W_BED:.3f}"
     bracket_print = m_face_pose.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -fb[2]])
 
     meta = {"y_mount": y_mount, "z_br_lo": z_br_lo, "z_br_hi": z_br_hi, "x_c": x_c}
@@ -883,19 +887,6 @@ def main():
         pw, _, _ = build_v2_upright_dovetail_cup(stand_m, bw, info, bm, r_in=6.1, r_out=8.6, tube_h=56.5, floor_h=5.0)
         base_cad.manifold_to_trimesh(bw).export(os.path.join(ref_dir, f"v2_bracket_{i}.stl"))
         base_cad.manifold_to_trimesh(pw).export(os.path.join(ref_dir, f"v2_pen_{i}.stl"))
-
-    # 4-pack plate: 4 upright pen holders + 4 universal rear brackets on one Kobra X plate!
-    pack_4 = (
-        [(f"Pen_Tube_{k}", tm_pen, 1) for k in range(1, 5)]
-        + [(f"Bracket_{k}", tm_br, 1) for k in range(1, 5)]
-    )
-    packed_pens = mod.pack_meshes_on_grid(pack_4, cols=4, gap_x=10.0, gap_y=12.0)
-    export_orca_project_3mf(
-        [{"name": "V2_Pen_Holders_4Pack_Plus_Brackets", "parts": [{"name": nm, "mesh": m_tm, "extruder": 1} for nm, m_tm, _ in packed_pens]}],
-        ["#0EA5E9"], p_pen_4pack_3mf,
-        title="V2 2-Piece Snap-On Single Pen Holders (4 Tubes + 4 Universal Brackets)",
-        project_settings=kobra_x_project_settings(["#0EA5E9"]),
-    )
 
     print("3/5 Building Wide Highlighter/Scissors Cup (25 mm ID) + Universal Bracket...")
     bw_cup, _, _, _, bm_cup = build_v2_universal_bracket(
