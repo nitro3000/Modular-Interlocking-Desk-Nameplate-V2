@@ -264,7 +264,7 @@ def build_v2_stand_and_drawer():
 
     dr_front = _extrude_yz_x(dr_full_yz, x_dr0, x_dr0 + DRAWER_CAP_T)
     # Recessed finger-pull pocket + 38° support-free ergonomic pull lip centered on left end-cap
-    pull_w, pull_h, pull_d = 18.0, 9.0, 1.6
+    pull_w, pull_h, pull_d = 26.0, 11.0, 1.6
     pull_z_c = z_bot + 16.0
     pull_pts = [
         [x_dr0 - 0.5, y_mid - 0.5 * pull_w, pull_z_c - 0.5 * pull_h],
@@ -273,18 +273,18 @@ def build_v2_stand_and_drawer():
         [x_dr0 - 0.5, y_mid - 0.5 * pull_w, pull_z_c + 0.5 * pull_h],
         [x_dr0 + pull_d, y_mid - 0.5 * pull_w + 1.0, pull_z_c - 0.5 * pull_h],
         [x_dr0 + pull_d, y_mid + 0.5 * pull_w - 1.0, pull_z_c - 0.5 * pull_h],
-        [x_dr0 + pull_d, y_mid + 0.5 * pull_w - 0.8, pull_z_c + 0.5 * pull_h - pull_d * 1.3],
-        [x_dr0 + pull_d, y_mid - 0.5 * pull_w + 0.8, pull_z_c + 0.5 * pull_h - pull_d * 1.3],
+        [x_dr0 + pull_d, y_mid + 0.5 * pull_w - 0.8, pull_z_c + 0.5 * pull_h - pull_d * 1.5],
+        [x_dr0 + pull_d, y_mid - 0.5 * pull_w + 0.8, pull_z_c + 0.5 * pull_h - pull_d * 1.5],
     ]
     tab_pts = [
-        [x_dr0 + 0.5, y_mid - 10.0, pull_z_c - 7.0],
-        [x_dr0 + 0.5, y_mid + 10.0, pull_z_c - 7.0],
-        [x_dr0 + 0.5, y_mid + 10.0, pull_z_c - 1.5],
-        [x_dr0 + 0.5, y_mid - 10.0, pull_z_c - 1.5],
-        [x_dr0 - 2.4, y_mid - 9.5, pull_z_c - 3.6],
-        [x_dr0 - 2.4, y_mid + 9.5, pull_z_c - 3.6],
-        [x_dr0 - 2.4, y_mid + 9.5, pull_z_c - 1.5],
-        [x_dr0 - 2.4, y_mid - 9.5, pull_z_c - 1.5],
+        [x_dr0 + 0.5, y_mid - 14.0, pull_z_c - 10.5],
+        [x_dr0 + 0.5, y_mid + 14.0, pull_z_c - 10.5],
+        [x_dr0 + 0.5, y_mid + 14.0, pull_z_c - 1.5],
+        [x_dr0 + 0.5, y_mid - 14.0, pull_z_c - 1.5],
+        [x_dr0 - 5.0, y_mid - 13.5, pull_z_c - 4.0],
+        [x_dr0 - 5.0, y_mid + 13.5, pull_z_c - 4.0],
+        [x_dr0 - 5.0, y_mid + 13.5, pull_z_c - 1.5],
+        [x_dr0 - 5.0, y_mid - 13.5, pull_z_c - 1.5],
     ]
     dr_front = (dr_front - m3d.Manifold.hull_points(pull_pts)) + m3d.Manifold.hull_points(tab_pts)
     dr_rear = _extrude_yz_x(dr_full_yz, x_dr1 - DRAWER_WALL, x_dr1)
@@ -473,7 +473,7 @@ def build_v2_upright_dovetail_cup(
     x_c = bmeta["x_c"]
     y_mount = bmeta["y_mount"]
     z_br_hi = bmeta["z_br_hi"]
-    y_c = y_mount + 2.6 + 2.2 + r_out  # leaves solid 2.2 mm wall behind the female dovetail slot!
+    y_c = y_mount + 2.6 + 1.8 + r_out  # leaves solid 1.8 mm wall behind the female dovetail slot!
 
     outer_bevel = 0.6
     cyl_outer = m3d.Manifold.cylinder(tube_h - outer_bevel, r_out, r_out, 56).translate([x_c, y_c, 0.0])
@@ -481,10 +481,10 @@ def build_v2_upright_dovetail_cup(
     bore = m3d.Manifold.cylinder(tube_h - floor_h + 2.0, r_in, r_in, 56).translate([x_c, y_c, floor_h])
     funnel = m3d.Manifold.cylinder(1.0, r_in, r_in + 1.0, 56).translate([x_c, y_c, tube_h - 1.0])
 
-    # Front vertical dovetail boss (16.0 mm wide, flat bottom on Z=0, 45° top taper back into cylinder!)
-    boss_w = 16.0
+    # Slimmer front vertical dovetail boss (13.0 mm wide, flat bottom on Z=0, 45° top taper back into cylinder!)
+    boss_w = 13.0
     boss_y0 = y_mount + 0.25
-    boss_h = min(tube_h - 1.5, z_br_hi + 3.5)
+    boss_h = min(tube_h - 1.5, z_br_hi + 1.8)
     boss_pts = [
         [x_c - 0.5 * boss_w, boss_y0, 0.0],
         [x_c + 0.5 * boss_w, boss_y0, 0.0],
@@ -533,22 +533,27 @@ def build_v2_upright_dovetail_cup(
         ]
     )
 
-    # Matching shallow detent dimple pocket inside female dovetail slot (0.60 mm deep, 45° ramps, 0° overhang)
+    # Two matching shallow detent dimple pockets inside female dovetail slot (0.60 mm deep, 38.7° roof, 0° overhang):
+    #   1) z_detent        -> seated flat on the desk (Z = 0)
+    #   2) z_detent - 10.0 -> raised upper latch position (+10.0 mm off the desk, 16.8 mm dovetail engaged)
     z_detent = bmeta.get("z_detent", bmeta["z_br_lo"] + 4.0)
     y_slot_face = y_mount + 2.6 + dt_clr
     dimp_d = 0.60
-    detent_dimple = m3d.Manifold.hull_points([
-        [x_c - 2.8, y_slot_face - 0.40, z_detent - 1.6],
-        [x_c + 2.8, y_slot_face - 0.40, z_detent - 1.6],
-        [x_c + 2.8, y_slot_face - 0.40, z_detent + 1.85],
-        [x_c - 2.8, y_slot_face - 0.40, z_detent + 1.85],
-        [x_c - 2.2, y_slot_face + dimp_d, z_detent - 0.6],
-        [x_c + 2.2, y_slot_face + dimp_d, z_detent - 0.6],
-        [x_c + 2.2, y_slot_face + dimp_d, z_detent + 0.6],
-        [x_c - 2.2, y_slot_face + dimp_d, z_detent + 0.6],
-    ])
 
-    cup_world = (cyl_outer + cyl_bevel + boss) - (bore + funnel + slot_main + slot_roof + detent_dimple)
+    def _slot_dimple(zd: float) -> m3d.Manifold:
+        return m3d.Manifold.hull_points([
+            [x_c - 2.8, y_slot_face - 0.40, zd - 1.6],
+            [x_c + 2.8, y_slot_face - 0.40, zd - 1.6],
+            [x_c + 2.8, y_slot_face - 0.40, zd + 1.85],
+            [x_c - 2.8, y_slot_face - 0.40, zd + 1.85],
+            [x_c - 2.2, y_slot_face + dimp_d, zd - 0.6],
+            [x_c + 2.2, y_slot_face + dimp_d, zd - 0.6],
+            [x_c + 2.2, y_slot_face + dimp_d, zd + 0.6],
+            [x_c - 2.2, y_slot_face + dimp_d, zd + 0.6],
+        ])
+
+    detent_dimples = _slot_dimple(z_detent) + _slot_dimple(z_detent - 10.0)
+    cup_world = (cyl_outer + cyl_bevel + boss) - (bore + funnel + slot_main + slot_roof + detent_dimples)
 
     coll_stand = (stand_m ^ cup_world).volume()
     coll_br = (bracket_world ^ cup_world).volume()
@@ -885,12 +890,22 @@ def main():
         stand_m, keepout_back, mat_back, info, u_center=-72.0, row_lo=1, row_hi=8, delta=args.snap_delta
     )
     pen_world_1, pen_print_m, pen_coll = build_v2_upright_dovetail_cup(
-        stand_m, br_world_1, info, bmeta_1, r_in=6.1, r_out=8.6, tube_h=56.5, floor_h=5.0
+        stand_m, br_world_1, info, bmeta_1, r_in=6.1, r_out=7.5, tube_h=50.0, floor_h=2.4
     )
     tm_br = base_cad.manifold_to_trimesh(br_print_m)
     tm_pen = base_cad.manifold_to_trimesh(pen_print_m)
     assert tm_br.is_watertight and tm_br.is_volume
     assert tm_pen.is_watertight and tm_pen.is_volume
+
+    def _eco_cup_settings(colors):
+        s = kobra_x_project_settings(colors)
+        s["layer_height"] = "0.24"
+        s["sparse_infill_density"] = "10%"
+        s["sparse_infill_pattern"] = "gyroid"
+        s["top_shell_layers"] = "3"
+        s["bottom_shell_layers"] = "3"
+        s["wall_loops"] = "2"
+        return s
 
     p_br_stl = os.path.join(args.outdir, "v2_3a_universal_rear_bracket.stl")
     p_br_single_3mf = os.path.join(args.outdir, "v2_3a_universal_adapter_single.3mf")
@@ -913,8 +928,8 @@ def main():
     export_orca_project_3mf(
         [{"name": "V2_Pen_Holder_Single", "parts": [{"name": "Pen_Holder_12mm_ID", "mesh": tm_pen, "extruder": 1}]}],
         ["#0EA5E9"], p_pen_single_3mf,
-        title="V2 Single Pen Holder Tube (12.2 mm ID, Dead Upright)",
-        project_settings=kobra_x_project_settings(["#0EA5E9"]),
+        title="V2 Slim Pen Holder Tube (12.2 mm ID, 1.4 mm wall, 50 mm tall)",
+        project_settings=_eco_cup_settings(["#0EA5E9"]),
     )
 
     # Export 3 installed preview pen tubes + brackets (u_b = -72, -51, -30)
@@ -922,7 +937,7 @@ def main():
         bw, _, _, _, bm = build_v2_universal_bracket(
             stand_m, keepout_back, mat_back, info, u_center=ub, row_lo=1, row_hi=8, delta=args.snap_delta
         )
-        pw, _, _ = build_v2_upright_dovetail_cup(stand_m, bw, info, bm, r_in=6.1, r_out=8.6, tube_h=56.5, floor_h=5.0)
+        pw, _, _ = build_v2_upright_dovetail_cup(stand_m, bw, info, bm, r_in=6.1, r_out=7.5, tube_h=50.0, floor_h=2.4)
         base_cad.manifold_to_trimesh(bw).export(os.path.join(ref_dir, f"v2_bracket_{i}.stl"))
         base_cad.manifold_to_trimesh(pw).export(os.path.join(ref_dir, f"v2_pen_{i}.stl"))
 
@@ -931,7 +946,7 @@ def main():
         stand_m, keepout_back, mat_back, info, u_center=4.0, row_lo=1, row_hi=8, delta=args.snap_delta
     )
     cup_world_m, cup_print_m, cup_coll = build_v2_upright_dovetail_cup(
-        stand_m, bw_cup, info, bm_cup, r_in=12.5, r_out=14.8, tube_h=50.0, floor_h=5.0
+        stand_m, bw_cup, info, bm_cup, r_in=12.5, r_out=13.9, tube_h=45.0, floor_h=2.4
     )
     tm_cup = base_cad.manifold_to_trimesh(cup_print_m)
     assert tm_cup.is_watertight and tm_cup.is_volume
@@ -944,8 +959,8 @@ def main():
     export_orca_project_3mf(
         [{"name": "V2_Wide_Cup_Single", "parts": [{"name": "Wide_Cup_25mm_ID", "mesh": tm_cup, "extruder": 1}]}],
         ["#8B5CF6"], p_cup_single_3mf,
-        title="V2 Single Wide Pen / Highlighter Cup (25.0 mm ID, Dead Upright)",
-        project_settings=kobra_x_project_settings(["#8B5CF6"]),
+        title="V2 Slim Wide Pen / Highlighter Cup (25.0 mm ID, 1.4 mm wall, 45 mm tall)",
+        project_settings=_eco_cup_settings(["#8B5CF6"]),
     )
     base_cad.manifold_to_trimesh(bw_cup).export(os.path.join(ref_dir, "v2_cup_bracket.stl"))
     base_cad.manifold_to_trimesh(cup_world_m).export(os.path.join(ref_dir, "v2_wide_cup.stl"))
