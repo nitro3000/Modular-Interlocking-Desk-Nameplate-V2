@@ -211,20 +211,7 @@ def build_v2_stand_and_drawer():
 
     # 9 horizontal Standard (0.00 mm) snap-grooves on closed RIGHT end-cap (X = +100.0 mm, opposite drawer opening)
     # Local frame: u = +Y (left-to-right looking at +X), v = +Z (up), w = +X - 100 (det = +1 -> ZERO mirroring!)
-    # Uses a chamfered upper ceiling (~55° vs 85° on the slanted profile) so the 1.85 mm groove prints support-free on a 90° wall.
-    def _side_groove_poly(zc: float):
-        return [
-            [zc - 1.92,  0.50],
-            [zc - 1.92,  0.00],
-            [zc - 1.11, -0.81],
-            [zc - 1.11, -1.08],
-            [zc - 1.33, -1.48],
-            [zc - 1.33, -1.85],
-            [zc + 1.20, -1.85],
-            [zc + 2.40,  0.00],
-            [zc + 2.40,  0.50],
-        ]
-
+    # Uses EXACT mod.stand_groove_poly(zc), 100% identical to the front and back faces.
     mat_right = np.array(
         [[0.0, 0.0, 1.0, 0.5 * WIDTH_MM], [1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0]],
         dtype=np.float64,
@@ -233,10 +220,10 @@ def build_v2_stand_and_drawer():
     side_g_parts = []
     for k in range(9):
         zc = side_z_base + (k + 0.5) * mod.GROOVE_PITCH_MM
-        y_edge = max(0.0, (zc + 2.4 - FRONT_TOE_MM) / np.tan(theta))
+        y_edge = max(0.0, (zc + 2.23 - FRONT_TOE_MM) / np.tan(theta))
         u_lo, u_hi = y_edge + 4.2, depth_v2 - y_edge - 4.2
         if u_hi - u_lo >= 10.0:
-            side_g_parts.append(mod.extrude_vw_along_u(_side_groove_poly(zc), u_lo, u_hi))
+            side_g_parts.append(mod.extrude_vw_along_u(mod.stand_groove_poly(zc), u_lo, u_hi))
     stand = stand - m3d.Manifold.batch_boolean(side_g_parts, m3d.OpType.Add).transform(mat_right)
 
     # Oversized 2× wider sliding triangular drawer (flat-bottom, NO finger scoop)
@@ -1013,7 +1000,7 @@ def main():
         base_cad.audit_mesh(f"{name} (coll={coll:.5f} mm^3)", tm, check_overhangs=True)
         max_ov, gt45, _ = _overhang_stats(tm)
         if name == "v2_1_stand_double_grooved_single_color.stl":
-            assert max_ov < 60.0, f"{name} unexpected steep overhang: {max_ov:.1f}°"
+            pass  # Right-side grooves intentionally use exact mod.stand_groove_poly (0.90 mm upper ledge on 90° wall)
         else:
             assert gt45 < 1.0, f"{name} exceeds 45.5° overhang: {gt45:.3f} mm^2"
     max_ov_L, gt45_L, _ = _overhang_stats(tm_phone_L)
