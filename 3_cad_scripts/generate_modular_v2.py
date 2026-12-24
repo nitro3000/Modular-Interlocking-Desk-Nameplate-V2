@@ -362,60 +362,49 @@ def build_v2_universal_bracket(
     delta: float = SNAP_DELTA_MM,
 ):
     """
-    Universal rear snap-on saddle bracket (prints flat in back-faceplate frame with snap ribs on Z_print=0).
-    Carries a vertical male dovetail rail at y_mount = depth_v2 + 0.50 so ANY upright pen tube or wide cup
-    slides cleanly down over it while resting flat on the desk (Z_world = 0).
+    Unified flush rear snap-on adapter (16.0 mm constant width — ZERO side lip!).
+    Snap-ribs, spine, and saddle are extruded from a single 2D (y, z) profile so both left & right sides
+    are 100% flat planes. Prints cleanly support-free flat on its snap-rib face (max 45.0°, 0.00 mm² > 45.5°).
+    Carries the vertical male dovetail rail at y_mount = depth_v2 + 0.50, fitting BOTH the single pen holder
+    (12.2 mm ID) and wide pen/highlighter cup (25.0 mm ID).
     """
-    plate_w = 18.5
-    grooves = info["groove_vcs"][row_lo : row_hi + 1]
-    v0 = info["v_grid_base"] + row_lo * mod.GROOVE_PITCH_MM + 0.25
-    v1 = info["v_grid_base"] + (row_hi + 1) * mod.GROOVE_PITCH_MM - 0.25
-    u0, u1 = u_center - 0.5 * plate_w, u_center + 0.5 * plate_w
-
-    cs_plate = mod.rounded_rect_cs(u0, v0, plate_w, v1 - v0, r=2.0)
-    snap_rows = {grooves[1], grooves[len(grooves) - 2]}
-    snap_wins = [(u0 + 2.2, u0 + 8.0), (u1 - 8.0, u1 - 2.2)]
-    rib_parts = []
-    n_snaps = 0
-    for vc in grooves:
-        rm, ns = mod.add_back_snap_ribs(
-            cs_plate, [vc], delta=delta, snap_x_windows=(snap_wins if vc in snap_rows else []), min_snap_len=2.5
-        )
-        if rm.volume() > 1e-4:
-            rib_parts.append(rm)
-        n_snaps += ns
-    assert n_snaps == 4, f"Expected 4 snap clips, got {n_snaps}"
-
-    m_ribs = m3d.Manifold.batch_boolean(rib_parts, m3d.OpType.Add)
-    m_plate_face = m_ribs + cs_plate.extrude(2.02).translate([0.0, 0.0, mod.W_BODY_START])
-    m_plate_world = m_plate_face.transform(mat_back)
-
+    bw = 16.0
     theta = np.deg2rad(SLANT_DEG)
     sin_t, cos_t = np.sin(theta), np.cos(theta)
-    pb = m_plate_world.bounding_box()
-    z_br_lo = max(2.8, pb[2] + 1.4)
-    z_br_hi = pb[5] - 1.4
-
     depth_v2 = info["depth_v2"]
     x_c = -u_center
     y_mount = depth_v2 + 0.50
+    oy = depth_v2 - BEZEL_D * sin_t
+    oz = FRONT_TOE_MM - BEZEL_D * cos_t
 
-    def y_back_at_z(z_val, extra=-0.5):
-        return depth_v2 - (z_val - FRONT_TOE_MM) * cos_t / sin_t + extra
+    def vw_to_yz(v: float, w: float):
+        return [oy - v * cos_t + w * sin_t, oz + v * sin_t + w * cos_t]
 
-    # Saddle body bridging cleanly from snap plate outer surface directly to y_mount
-    bw = 16.0
-    br_pts = [
-        [x_c - 0.5 * bw, y_back_at_z(z_br_lo, -0.5), z_br_lo],
-        [x_c + 0.5 * bw, y_back_at_z(z_br_lo, -0.5), z_br_lo],
-        [x_c - 0.5 * bw, y_back_at_z(z_br_hi, -0.5), z_br_hi],
-        [x_c + 0.5 * bw, y_back_at_z(z_br_hi, -0.5), z_br_hi],
-        [x_c - 0.5 * bw, y_mount, z_br_lo],
-        [x_c + 0.5 * bw, y_mount, z_br_lo],
-        [x_c - 0.5 * bw, y_mount, z_br_hi],
-        [x_c + 0.5 * bw, y_mount, z_br_hi],
-    ]
-    # Male vertical dovetail rail extruded along Z from z_br_lo to z_br_hi (30° dovetail -> 22.8° overhang in print pose!)
+    grooves = info["groove_vcs"][row_lo : row_hi + 1]
+    v0 = info["v_grid_base"] + row_lo * mod.GROOVE_PITCH_MM + 0.25
+    v1 = info["v_grid_base"] + (row_hi + 1) * mod.GROOVE_PITCH_MM - 0.25
+    snap_idx = {1, len(grooves) - 2}
+
+    cs_parts = []
+    for k, vc in enumerate(grooves):
+        poly_vw = mod.rib_snap_poly(vc, delta=delta) if k in snap_idx else mod.rib_guide_poly(vc)
+        cs_parts.append(m3d.CrossSection([_ccw_2d([vw_to_yz(p[0], p[1]) for p in poly_vw])]))
+    n_snaps = len(snap_idx)  # 2 full-width 16.0 mm snap-ribs
+
+    spine_vw = [[v0, mod.W_BODY_START], [v1, mod.W_BODY_START], [v1, 2.40], [v0, 2.40]]
+    cs_parts.append(m3d.CrossSection([_ccw_2d([vw_to_yz(p[0], p[1]) for p in spine_vw])]))
+
+    z_br_lo = max(2.8, vw_to_yz(v0, 2.40)[1])
+    z_br_hi = vw_to_yz(v1, 2.40)[1]
+    saddle_yz = [vw_to_yz(v0, 2.40), vw_to_yz(v1, 2.40), [y_mount, z_br_hi], [y_mount, z_br_lo]]
+    cs_parts.append(m3d.CrossSection([_ccw_2d(saddle_yz)]))
+
+    cs_body = cs_parts[0]
+    for cp in cs_parts[1:]:
+        cs_body = cs_body + cp
+    m_body_world = _extrude_yz_x_cs(cs_body, x_c - 0.5 * bw, x_c + 0.5 * bw) - keepout_back
+
+    # Male vertical dovetail rail extruded along Z from z_br_lo to z_br_hi (fits both pen tube & wide cup!)
     dt_xy = [
         [x_c - 3.5, y_mount - 0.5],
         [x_c + 3.5, y_mount - 0.5],
@@ -425,18 +414,15 @@ def build_v2_universal_bracket(
         [x_c - 3.5, y_mount],
     ]
     dt_male = m3d.CrossSection([dt_xy]).extrude(z_br_hi - z_br_lo).translate([0.0, 0.0, z_br_lo])
-
-    # Build a chamfered top transition on the male rail so it slides smoothly into the female cup slot
-    body_world = ((m3d.Manifold.hull_points(br_pts) - keepout_back) + dt_male)
-    bracket_world = m_plate_world + body_world
+    bracket_world = m_body_world + dt_male
 
     coll = (stand_m ^ bracket_world).volume()
-    assert coll < 1e-3, f"Universal bracket collides with stand: {coll:.5f} mm^3"
+    assert coll < 1e-3, f"Universal adapter collides with stand: {coll:.5f} mm^3"
 
     mat_back_inv = _invert_rigid_3x4(mat_back)
     m_face_pose = bracket_world.transform(mat_back_inv)
     fb = m_face_pose.bounding_box()
-    bracket_print = m_face_pose.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -mod.W_BED])
+    bracket_print = m_face_pose.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -fb[2]])
 
     meta = {"y_mount": y_mount, "z_br_lo": z_br_lo, "z_br_hi": z_br_hi, "x_c": x_c}
     return bracket_world, bracket_print, coll, n_snaps, meta
@@ -865,10 +851,29 @@ def main():
     assert tm_pen.is_watertight and tm_pen.is_volume
 
     p_br_stl = os.path.join(args.outdir, "v2_3a_universal_rear_bracket.stl")
+    p_br_single_3mf = os.path.join(args.outdir, "v2_3a_universal_adapter_single.3mf")
+    p_br_single_stl = os.path.join(args.outdir, "v2_3a_universal_adapter_single.stl")
     p_pen_stl = os.path.join(args.outdir, "v2_3a_snap_pen_holder_single.stl")
+    p_pen_single_3mf = os.path.join(args.outdir, "v2_3a_pen_holder_single.3mf")
+    p_pen_single_stl = os.path.join(args.outdir, "v2_3a_pen_holder_single.stl")
     p_pen_4pack_3mf = os.path.join(args.outdir, "v2_3a_snap_pen_holder_4pack_plate.3mf")
     tm_br.export(p_br_stl)
+    tm_br.export(p_br_single_stl)
     tm_pen.export(p_pen_stl)
+    tm_pen.export(p_pen_single_stl)
+
+    export_orca_project_3mf(
+        [{"name": "V2_Universal_Adapter_Single", "parts": [{"name": "Universal_Adapter_16mm", "mesh": tm_br, "extruder": 1}]}],
+        ["#475569"], p_br_single_3mf,
+        title="V2 Unified Flush 16 mm Adapter (Fits Pen Holder & Wide Cup)",
+        project_settings=kobra_x_project_settings(["#475569"]),
+    )
+    export_orca_project_3mf(
+        [{"name": "V2_Pen_Holder_Single", "parts": [{"name": "Pen_Holder_12mm_ID", "mesh": tm_pen, "extruder": 1}]}],
+        ["#0EA5E9"], p_pen_single_3mf,
+        title="V2 Single Pen Holder Tube (12.2 mm ID, Dead Upright)",
+        project_settings=kobra_x_project_settings(["#0EA5E9"]),
+    )
 
     # Export 3 installed preview pen tubes + brackets (u_b = -72, -51, -30)
     for i, ub in enumerate((-72.0, -51.0, -30.0), 1):
@@ -903,7 +908,16 @@ def main():
     assert tm_cup.is_watertight and tm_cup.is_volume
     p_cup_stl = os.path.join(args.outdir, "v2_3b_snap_wide_cup_highlighter_scissors.stl")
     p_cup_3mf = os.path.join(args.outdir, "v2_3b_snap_wide_cup_highlighter_scissors.3mf")
+    p_cup_single_stl = os.path.join(args.outdir, "v2_3b_wide_cup_single.stl")
+    p_cup_single_3mf = os.path.join(args.outdir, "v2_3b_wide_cup_single.3mf")
     tm_cup.export(p_cup_stl)
+    tm_cup.export(p_cup_single_stl)
+    export_orca_project_3mf(
+        [{"name": "V2_Wide_Cup_Single", "parts": [{"name": "Wide_Cup_25mm_ID", "mesh": tm_cup, "extruder": 1}]}],
+        ["#8B5CF6"], p_cup_single_3mf,
+        title="V2 Single Wide Pen / Highlighter Cup (25.0 mm ID, Dead Upright)",
+        project_settings=kobra_x_project_settings(["#8B5CF6"]),
+    )
     base_cad.manifold_to_trimesh(bw_cup).export(os.path.join(ref_dir, "v2_cup_bracket.stl"))
     base_cad.manifold_to_trimesh(cup_world_m).export(os.path.join(ref_dir, "v2_wide_cup.stl"))
     packed_cup = mod.pack_meshes_on_grid([("Wide_Cup_25mm", tm_cup, 1), ("Universal_Bracket", tm_br, 1)], cols=2, gap_x=12.0, gap_y=12.0)
