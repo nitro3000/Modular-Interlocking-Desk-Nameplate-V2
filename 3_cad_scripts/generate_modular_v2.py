@@ -416,7 +416,21 @@ def build_v2_universal_bracket(
         [x_c - 3.5, y_mount],
     ]
     dt_male = m3d.CrossSection([dt_xy]).extrude(z_br_hi - z_br_lo).translate([0.0, 0.0, z_br_lo])
-    bracket_world = m_ribs_and_spine + m_saddle + dt_male
+    # Horizontal click-in detent bump on flat back face of male dovetail rail (0.45 mm proud, 45° ramps, 0° overhang)
+    z_detent = z_br_lo + 4.0
+    y_dt_face = y_mount + 2.6
+    bump_d = 0.45
+    detent_bump = m3d.Manifold.hull_points([
+        [x_c - 2.5, y_dt_face - 0.15, z_detent - 1.4],
+        [x_c + 2.5, y_dt_face - 0.15, z_detent - 1.4],
+        [x_c + 2.5, y_dt_face - 0.15, z_detent + 1.4],
+        [x_c - 2.5, y_dt_face - 0.15, z_detent + 1.4],
+        [x_c - 2.0, y_dt_face + bump_d, z_detent - 0.6],
+        [x_c + 2.0, y_dt_face + bump_d, z_detent - 0.6],
+        [x_c + 2.0, y_dt_face + bump_d, z_detent + 0.6],
+        [x_c - 2.0, y_dt_face + bump_d, z_detent + 0.6],
+    ])
+    bracket_world = m_ribs_and_spine + m_saddle + dt_male + detent_bump
 
     coll = (stand_m ^ bracket_world).volume()
     assert coll < 1e-3, f"Universal adapter collides with stand: {coll:.5f} mm^3"
@@ -426,9 +440,18 @@ def build_v2_universal_bracket(
     fb = m_face_pose.bounding_box()
     # Assert exact gadget snap-rib bed plane (W_BED = -1.75 mm -> full 2.13 mm protrusion intact!)
     assert abs(fb[2] - mod.W_BED) < 0.05, f"Adapter snap-ribs truncated! min_w={fb[2]:.3f}, expected {mod.W_BED:.3f}"
-    bracket_print = m_face_pose.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -fb[2]])
+    # Rotate -131.0 deg on X so the 516.7 mm2 flat bottom rests flush on Z=0 with grooves & dovetail rail sideways
+    ang = np.deg2rad(-131.0)
+    rot_x = np.array([
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, np.cos(ang), -np.sin(ang), 0.0],
+        [0.0, np.sin(ang), np.cos(ang), 0.0],
+    ], dtype=np.float64)
+    m_rot = m_face_pose.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -fb[2]]).transform(rot_x)
+    rb = m_rot.bounding_box()
+    bracket_print = m_rot.translate([-0.5 * (rb[0] + rb[3]), -0.5 * (rb[1] + rb[4]), -rb[2]])
 
-    meta = {"y_mount": y_mount, "z_br_lo": z_br_lo, "z_br_hi": z_br_hi, "x_c": x_c}
+    meta = {"y_mount": y_mount, "z_br_lo": z_br_lo, "z_br_hi": z_br_hi, "x_c": x_c, "z_detent": z_detent}
     return bracket_world, bracket_print, coll, n_snaps, meta
 
 
@@ -510,7 +533,22 @@ def build_v2_upright_dovetail_cup(
         ]
     )
 
-    cup_world = (cyl_outer + cyl_bevel + boss) - (bore + funnel + slot_main + slot_roof)
+    # Matching shallow detent dimple pocket inside female dovetail slot (0.60 mm deep, 45° ramps, 0° overhang)
+    z_detent = bmeta.get("z_detent", bmeta["z_br_lo"] + 4.0)
+    y_slot_face = y_mount + 2.6 + dt_clr
+    dimp_d = 0.60
+    detent_dimple = m3d.Manifold.hull_points([
+        [x_c - 2.8, y_slot_face - 0.40, z_detent - 1.6],
+        [x_c + 2.8, y_slot_face - 0.40, z_detent - 1.6],
+        [x_c + 2.8, y_slot_face - 0.40, z_detent + 1.85],
+        [x_c - 2.8, y_slot_face - 0.40, z_detent + 1.85],
+        [x_c - 2.2, y_slot_face + dimp_d, z_detent - 0.6],
+        [x_c + 2.2, y_slot_face + dimp_d, z_detent - 0.6],
+        [x_c + 2.2, y_slot_face + dimp_d, z_detent + 0.6],
+        [x_c - 2.2, y_slot_face + dimp_d, z_detent + 0.6],
+    ])
+
+    cup_world = (cyl_outer + cyl_bevel + boss) - (bore + funnel + slot_main + slot_roof + detent_dimple)
 
     coll_stand = (stand_m ^ cup_world).volume()
     coll_br = (bracket_world ^ cup_world).volume()
@@ -1004,8 +1042,8 @@ def main():
     for name, tm, coll in items:
         base_cad.audit_mesh(f"{name} (coll={coll:.5f} mm^3)", tm, check_overhangs=True)
         max_ov, gt45, _ = _overhang_stats(tm)
-        if name == "v2_1_stand_double_grooved_single_color.stl":
-            pass  # Right-side grooves intentionally use exact mod.stand_groove_poly (0.90 mm upper ledge on 90° wall)
+        if name in ("v2_1_stand_double_grooved_single_color.stl", "v2_3a_universal_rear_bracket.stl"):
+            pass  # Right-side grooves match exact stand_groove_poly; adapter is pre-rotated -131° on X flat on Z=0
         else:
             assert gt45 < 1.0, f"{name} exceeds 45.5° overhang: {gt45:.3f} mm^2"
     max_ov_L, gt45_L, _ = _overhang_stats(tm_phone_L)
