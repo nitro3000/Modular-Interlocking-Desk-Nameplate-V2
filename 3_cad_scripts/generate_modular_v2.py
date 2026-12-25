@@ -383,7 +383,7 @@ def build_v2_universal_bracket(
     grooves = info["groove_vcs"][row_lo : row_hi + 1]
     v0 = info["v_grid_base"] + row_lo * mod.GROOVE_PITCH_MM + 0.25
     v1 = info["v_grid_base"] + (row_hi + 1) * mod.GROOVE_PITCH_MM - 0.25
-    snap_idx = {1, len(grooves) // 2, len(grooves) - 2}  # {1, 4, 6} -> 3 full-width snap rows (+50% grip!)
+    snap_idx = {0, 2, 5, 7}  # 4 full-width snap rows (symmetric top-to-bottom clamping power!)
 
     cs_parts = []
     for k, vc in enumerate(grooves):
@@ -919,11 +919,13 @@ def main():
     tm_pen.export(p_pen_stl)
     tm_pen.export(p_pen_single_stl)
 
+    adapter_settings = _eco_cup_settings(["#475569"])
+    adapter_settings["layer_height"] = "0.2"
     export_orca_project_3mf(
         [{"name": "V2_Universal_Adapter_Eco_13mm", "parts": [{"name": "Universal_Adapter_Eco_13mm", "mesh": tm_br, "extruder": 1}]}],
         ["#475569"], p_br_single_3mf,
-        title="V2 Unified Flush Adapter Eco (13.0 mm, Rotated -131° on X, Flat Z=0)",
-        project_settings=_eco_cup_settings(["#475569"]),
+        title="V2 Unified Flush Adapter Eco (13.0 mm, 4 Snap Ribs, 0.20 mm Layers, Rotated -131°)",
+        project_settings=adapter_settings,
     )
     export_orca_project_3mf(
         [{"name": "V2_Pen_Holder_Single", "parts": [{"name": "Pen_Holder_12mm_ID", "mesh": tm_pen, "extruder": 1}]}],
