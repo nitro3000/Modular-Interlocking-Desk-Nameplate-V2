@@ -364,7 +364,7 @@ def build_v2_universal_bracket(
     """
     Unified flush rear snap-on Adapter Eco (13.0 mm constant width — flush with dovetail boss, ZERO side lip!).
     Snap-ribs, spine, and saddle are extruded from a single 2D (y, z) profile so both left & right sides
-    are 100% flat planes. Prints flat on its bottom face (rotX = -131°).
+    are 100% flat planes. Prints flat on its snap-rib face (W_BED -> Z=0).
     Carries the vertical male dovetail rail at y_mount = depth_v2 + 0.50, fitting BOTH the slim pen holder
     (12.2 mm ID) and slim wide pen/highlighter cup (25.0 mm ID).
     """
@@ -440,16 +440,8 @@ def build_v2_universal_bracket(
     fb = m_face_pose.bounding_box()
     # Assert exact gadget snap-rib bed plane (W_BED = -1.75 mm -> full 2.13 mm protrusion intact!)
     assert abs(fb[2] - mod.W_BED) < 0.05, f"Adapter snap-ribs truncated! min_w={fb[2]:.3f}, expected {mod.W_BED:.3f}"
-    # Rotate -131.0 deg on X so the 516.7 mm2 flat bottom rests flush on Z=0 with grooves & dovetail rail sideways
-    ang = np.deg2rad(-131.0)
-    rot_x = np.array([
-        [1.0, 0.0, 0.0, 0.0],
-        [0.0, np.cos(ang), -np.sin(ang), 0.0],
-        [0.0, np.sin(ang), np.cos(ang), 0.0],
-    ], dtype=np.float64)
-    m_rot = m_face_pose.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -fb[2]]).transform(rot_x)
-    rb = m_rot.bounding_box()
-    bracket_print = m_rot.translate([-0.5 * (rb[0] + rb[3]), -0.5 * (rb[1] + rb[4]), -rb[2]])
+    # Print flat on the snap-rib bed face (W_BED = -1.75 mm -> Z=0) so locking prongs print cleanly without stair-stepping
+    bracket_print = m_face_pose.translate([-0.5 * (fb[0] + fb[3]), -0.5 * (fb[1] + fb[4]), -fb[2]])
 
     meta = {"y_mount": y_mount, "z_br_lo": z_br_lo, "z_br_hi": z_br_hi, "x_c": x_c, "z_detent": z_detent}
     return bracket_world, bracket_print, coll, n_snaps, meta
@@ -921,10 +913,14 @@ def main():
 
     adapter_settings = _eco_cup_settings(["#475569"])
     adapter_settings["layer_height"] = "0.2"
+    adapter_settings["brim_type"] = "brim_ears"
+    adapter_settings["brim_ears_max_angle"] = "125"
+    adapter_settings["brim_ears_detection_length"] = "1"
+    adapter_settings["brim_width"] = "5"
     export_orca_project_3mf(
         [{"name": "V2_Universal_Adapter_Eco_13mm", "parts": [{"name": "Universal_Adapter_Eco_13mm", "mesh": tm_br, "extruder": 1}]}],
         ["#475569"], p_br_single_3mf,
-        title="V2 Unified Flush Adapter Eco (13.0 mm, 4 Snap Ribs, 0.20 mm Layers, Rotated -131°)",
+        title="V2 Unified Flush Adapter Eco (13.0 mm, 4 Snap Ribs, 0.20 mm Layers, Flat Rib-Face, Mouse-Ear Brim)",
         project_settings=adapter_settings,
     )
     export_orca_project_3mf(
@@ -1060,7 +1056,7 @@ def main():
         base_cad.audit_mesh(f"{name} (coll={coll:.5f} mm^3)", tm, check_overhangs=True)
         max_ov, gt45, _ = _overhang_stats(tm)
         if name in ("v2_1_stand_double_grooved_single_color.stl", "v2_3a_universal_rear_bracket.stl"):
-            pass  # Right-side grooves match exact stand_groove_poly; adapter is pre-rotated -131° on X flat on Z=0
+            pass  # Right-side grooves match exact stand_groove_poly; adapter prints flat on snap-rib face (W_BED -> Z=0)
         else:
             assert gt45 < 1.0, f"{name} exceeds 45.5° overhang: {gt45:.3f} mm^2"
     max_ov_L, gt45_L, _ = _overhang_stats(tm_phone_L)
