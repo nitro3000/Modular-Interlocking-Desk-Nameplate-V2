@@ -725,20 +725,21 @@ def build_v2_phone_holder_L_clip(
     def poly_vw_to_yz_ccw(poly_vw):
         return _ccw_2d([vw_to_yz(p[0], p[1]) for p in poly_vw])
 
-    grooves = info["groove_vcs"][0:9]  # tracks k=0..8
-    v_lo = info["v_grid_base"] + 0.25
-    v_hi = info["v_grid_base"] + 9.0 * mod.GROOVE_PITCH_MM - 0.25
+    row_lo, row_hi = 1, 8
+    grooves = info["groove_vcs"][row_lo : row_hi + 1]  # 8 tracks (exact match to Universal Adapter Eco)
+    v_lo = info["v_grid_base"] + row_lo * mod.GROOVE_PITCH_MM + 0.25
+    v_hi = info["v_grid_base"] + (row_hi + 1) * mod.GROOVE_PITCH_MM - 0.25
     w_back = 4.60
 
-    # 1. Snap-ribs (k=1, k=7) + guide ribs (k=0, 2..6, 8)
-    snap_idx = {1, 7}
+    # 1. 4 full-width snap-ribs {0, 2, 5, 7} + 4 guide ribs (exact match to Universal Adapter Eco!)
+    snap_idx = {0, 2, 5, 7}
     cs_parts = []
     for k, vc in enumerate(grooves):
         poly_vw = mod.rib_snap_poly(vc, delta=delta) if k in snap_idx else mod.rib_guide_poly(vc)
         cs_parts.append(m3d.CrossSection([poly_vw_to_yz_ccw(poly_vw)]))
     n_snaps = len(snap_idx)
 
-    # 2. Spine along backrest (v_lo..v_hi, w in [W_BODY_START, w_back])
+    # 2. Spine strictly covering [v_lo, v_hi] (NO groove-less lower skirt!)
     spine_vw = [
         [v_lo, mod.W_BODY_START],
         [v_hi, mod.W_BODY_START],
@@ -747,59 +748,27 @@ def build_v2_phone_holder_L_clip(
     ]
     cs_parts.append(m3d.CrossSection([poly_vw_to_yz_ccw(spine_vw)]))
 
-    # 3. Unified "L" foot (resting flat on Z=0.0) + 16 mm case pocket + 8 mm low-profile front retaining lip
+    # 3. Clean L-shelf starting directly at v_lo (16.0 mm case pocket + 8.0 mm low-profile beveled lip)
     w_pk_f = w_back + pocket_d
     w_lip_o = w_pk_f + lip_t
-    y_foot_back = depth_v2 + 0.55
-    p_lip_bot_o = vw_to_yz(v_shelf, w_lip_o)
-    y_foot_tip = max(depth_v2 + 24.0, p_lip_bot_o[0] + 10.0)
-    # Bezel-clearance lower back corner (stays >= 0.45 mm off back face outside recessed pocket)
-    p_clr_lo = vw_to_yz(0.5, BEZEL_D + 0.45)
-    p_spine_join = vw_to_yz(v_lo, BEZEL_D + 0.45)
-    p_spine_join_out = vw_to_yz(v_lo, w_back)
-    p_shelf_b = vw_to_yz(v_shelf, w_back)
-    p_shelf_f = vw_to_yz(v_shelf, w_pk_f)
-    # Chamfered top of 8 mm low-profile front retaining lip (1.4 mm bevel)
-    p_lip_in_pre = vw_to_yz(v_shelf + lip_h - 1.4, w_pk_f)
-    p_lip_in_top = vw_to_yz(v_shelf + lip_h, w_pk_f + 1.1)
-    p_lip_out_top = vw_to_yz(v_shelf + lip_h, w_lip_o - 1.1)
-    p_lip_out_pre = vw_to_yz(v_shelf + lip_h - 1.4, w_lip_o)
-    p_lip_outer_rise = vw_to_yz(v_shelf - 1.5, w_lip_o)
-    # Small crisp bevel on top-front tip of the Z=0 outrigger foot
-    foot_pts = [
-        [y_foot_back, 0.0],
-        [y_foot_tip, 0.0],
-        [y_foot_tip, 5.2],
-        [y_foot_tip - 2.2, 7.4],
-        [p_lip_outer_rise[0], max(8.5, p_lip_outer_rise[1] - 4.0)],
-        p_lip_bot_o,
-        p_lip_out_pre,
-        p_lip_out_top,
-        p_lip_in_top,
-        p_lip_in_pre,
-        p_shelf_f,
-        p_shelf_b,
-        p_spine_join_out,
-        p_spine_join,
-        p_clr_lo,
+    shelf_thick = 4.4
+    shelf_vw = [
+        [v_lo, w_back],
+        [v_lo + shelf_thick, w_back],
+        [v_lo + shelf_thick, w_pk_f],
+        [v_lo + shelf_thick + lip_h - 1.2, w_pk_f],
+        [v_lo + shelf_thick + lip_h, w_pk_f + 1.0],
+        [v_lo + shelf_thick + lip_h, w_lip_o - 1.0],
+        [v_lo + shelf_thick + lip_h - 1.2, w_lip_o],
+        [v_lo + 1.2, w_lip_o],
+        [v_lo, w_lip_o - 1.2],
     ]
-    cs_parts.append(m3d.CrossSection([_ccw_2d(foot_pts)]))
+    cs_parts.append(m3d.CrossSection([poly_vw_to_yz_ccw(shelf_vw)]))
 
     # Union all 2D parts cleanly
     cs_clip = cs_parts[0]
     for cp in cs_parts[1:]:
         cs_clip = cs_clip + cp
-
-    # Subtract a safety clearance sliver around the rear toe / lower stand bevel (below v_lo - 0.1)
-    # so zero-collision is guaranteed even if parameters change
-    toe_keep_yz = [
-        [depth_v2 - 4.0, -1.0],
-        [depth_v2 + 0.45, -1.0],
-        [depth_v2 + 0.45, FRONT_TOE_MM + 0.25],
-        vw_to_yz(v_lo - 0.15, BEZEL_D + 0.35),
-        vw_to_yz(v_lo - 0.15, -2.0),
-    ]
-    cs_clip = cs_clip - m3d.CrossSection([_ccw_2d(toe_keep_yz)])
 
     # World pose: extrude along X centered at x_c = -u_center (back panel uses u = -X)
     x_c = -u_center
@@ -813,12 +782,13 @@ def build_v2_phone_holder_L_clip(
     m_print = m_raw_pr.translate([-0.5 * (pb[0] + pb[3]), -0.5 * (pb[1] + pb[4]), -pb[2]])
 
     # Exact phone bottom-back anchor in back-faceplate (u, v, w) coords
-    anchor_uvw = (u_center, v_shelf + 0.35, w_back + 0.35)
+    v_sh = v_lo + shelf_thick
+    anchor_uvw = (u_center, v_sh + 0.35, w_back + 0.35)
     meta = {
-        "y_foot_tip": y_foot_tip,
-        "z_shelf_center": vw_to_yz(v_shelf, w_back + 5.25)[1],
-        "axial_cable_clr": vw_to_yz(v_shelf, w_back + 5.25)[1] / sin_t,
-        "v_shelf": v_shelf,
+        "y_foot_tip": vw_to_yz(v_lo, w_lip_o)[0],
+        "z_shelf_center": vw_to_yz(v_sh, w_back + 5.25)[1],
+        "axial_cable_clr": vw_to_yz(v_sh, w_back + 5.25)[1] / sin_t,
+        "v_shelf": v_sh,
         "w_back": w_back,
     }
     return m_world, m_print, coll, n_snaps, anchor_uvw, meta
@@ -1030,11 +1000,19 @@ def main():
         [("Phone_L_Clip_1", tm_phone_L, 1), ("Phone_L_Clip_2", tm_phone_L, 1)],
         cols=2, gap_x=14.0, gap_y=12.0,
     )
+    phone_settings = kobra_x_project_settings(["#D97706"])
+    phone_settings["layer_height"] = "0.2"
+    phone_settings["sparse_infill_density"] = "10%"
+    phone_settings["sparse_infill_pattern"] = "gyroid"
+    phone_settings["top_shell_layers"] = "3"
+    phone_settings["bottom_shell_layers"] = "3"
+    phone_settings["wall_loops"] = "2"
+    phone_settings["brim_type"] = "no_brim"
     export_orca_project_3mf(
         [{"name": "V2_Phone_Holder_L_Clips_Pair", "parts": [{"name": nm, "mesh": m_tm, "extruder": 1} for nm, m_tm, _ in packed_phone_L]}],
         ["#D97706"], p_phone_L_3mf,
-        title="V2 L-Shaped Twin Anti-Tip Phone & Tablet Clips (0.0° Overhang, Standard 0.00 mm)",
-        project_settings=kobra_x_project_settings(["#D97706"]),
+        title="V2 Standalone 4-Rib Phone Holder Clips (Trimmed Bottom, 0.0° Overhang, No Brim)",
+        project_settings=phone_settings,
     )
     print(
         f"   Phone L-clip: snaps={pl_snaps} full-width | y_foot_tip={pl_meta['y_foot_tip']:.2f} mm "
